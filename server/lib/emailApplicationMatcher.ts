@@ -76,6 +76,16 @@ export interface MatchEmailInput {
 const BOOKING_CLASSIFICATIONS = new Set(['Scheduling', 'Interview Request']);
 const BOOKING_MATCH_CONFIDENCE = 75;
 const CLOSED_STATUSES = new Set(['rejected', 'ghosted']);
+// An Application Confirmation announces a NEW application: it can only join an
+// existing one that is still open and whose role is the same. Titles that share
+// one weak word ("Senior ...") score about 4; spelling variants of one title
+// ("Sr." vs "Senior", "II" vs "2") score 11-12. The floor sits between them.
+const NEW_APPLICATION_CLASSIFICATION = 'Application Confirmation';
+const CONFIRMATION_ROLE_FLOOR = 8;
+
+export function isNewApplicationClassification(classification: string | null | undefined): boolean {
+  return classification === NEW_APPLICATION_CLASSIFICATION;
+}
 
 /**
  * A calendar invite often names only the people: the company is the
@@ -189,6 +199,17 @@ export function matchEmailToApplications(
       roleMatchScore(input.positionTitle ?? '', app.roleTitle) === 0
     ) {
       continue;
+    }
+
+    if (isNewApplicationClassification(input.classification)) {
+      if (CLOSED_STATUSES.has(app.status)) continue;
+      if (
+        !isUnknownRole(input.positionTitle) &&
+        !isUnknownRole(app.roleTitle) &&
+        roleMatchScore(input.positionTitle ?? '', app.roleTitle) < CONFIRMATION_ROLE_FLOOR
+      ) {
+        continue;
+      }
     }
 
     const reasons: string[] = [];
@@ -306,6 +327,7 @@ export function findDuplicateApplication(
   userId: string,
   companyName: string | null,
   positionTitle: string | null,
+  options: { classification?: string | null } = {},
 ): string | null {
   if (!companyName) return null;
   const apps = db
@@ -316,6 +338,10 @@ export function findDuplicateApplication(
 
   const normalizedCompany = normalize(companyName);
   for (const app of apps) {
+    // A confirmation is a new application: a closed one is not its duplicate.
+    if (isNewApplicationClassification(options.classification) && CLOSED_STATUSES.has(app.status)) {
+      continue;
+    }
     const companyScore = companyMatchScore(companyName, app.company);
     if (companyScore < 20) continue;
     if (positionTitle && !isUnknownRole(positionTitle)) {

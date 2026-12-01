@@ -331,6 +331,7 @@ export function analyzeEmailAutomation(
     userId,
     effectiveCompany,
     effectiveRole,
+    { classification: row.classification },
   );
 
   const isCreatableClassification =
@@ -494,6 +495,7 @@ export function createApplicationFromEmail(
     userId,
     row.companyName,
     row.positionTitle,
+    { classification: row.classification },
   );
   if (duplicateId && !options.applicationId) {
     const dupRows = db
