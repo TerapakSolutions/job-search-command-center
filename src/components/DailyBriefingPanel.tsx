@@ -45,6 +45,7 @@ export default function DailyBriefingPanel() {
   // so they never go stale behind the AI-narrative snapshot (which is
   // point-in-time by design). Mirrors GoalsProgressPanel's source.
   const applications = useJobSearchStore((s) => s.applications);
+  const refreshData = useJobSearchStore((s) => s.refreshData);
   const liveMetrics = useMemo(() => {
     let goals: JobSearchGoals = savedGoals ?? DEFAULT_JOB_SEARCH_GOALS;
     if (!savedGoals) {
@@ -94,7 +95,8 @@ export default function DailyBriefingPanel() {
 
   // The brief text is a point-in-time snapshot. If any application changed
   // after it was written, rewrite it once so it doesn't contradict the live
-  // numbers beside it.
+  // numbers beside it. Once per page visit on purpose: each rewrite is an AI
+  // call ("Refresh brief" reloads the applications for anything later).
   useEffect(() => {
     if (demoMode || loading || generating || !briefing || autoRefreshed.current) {
       return;
@@ -112,17 +114,34 @@ export default function DailyBriefingPanel() {
     // handleGenerate is recreated each render; the ref guards a single run.
   }, [applications, briefing, demoMode, generating, loading, savedGoals]);
 
-  const handleGenerate = async () => {
+  const handleGenerate = async (options?: { reloadApplications?: boolean }) => {
     setGenerating(true);
     setError(null);
+    // "Refresh brief" also reloads the store's applications so the live Goal
+    // progress agrees with the regenerated text. Started alongside the brief so
+    // neither failure skips the other.
+    // A manual refresh IS this visit's one rewrite: without this, a failed regenerate plus a reload that
+    // brings in a newer application would let the automatic rewrite fire a second AI call.
+    if (options?.reloadApplications) autoRefreshed.current = true;
+    const reload = options?.reloadApplications ? refreshData() : null;
+    const messages: string[] = [];
     try {
-      const result = await generateBriefing({ force: Boolean(briefing) });
-      setBriefing(result);
-      const past = await fetchBriefingHistory(14);
-      setHistory(past);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Generation failed');
+      try {
+        const result = await generateBriefing({ force: Boolean(briefing) });
+        setBriefing(result);
+        const past = await fetchBriefingHistory(14);
+        setHistory(past);
+      } catch (err) {
+        messages.push(err instanceof Error ? err.message : 'Generation failed');
+      }
+      if (reload) {
+        await reload;
+        // refreshData never rejects; it records failures on the store.
+        const reloadError = useJobSearchStore.getState().error;
+        if (reloadError) messages.push(reloadError);
+      }
     } finally {
+      setError(messages.length > 0 ? messages.join(' ') : null);
       setGenerating(false);
     }
   };
@@ -186,7 +205,7 @@ export default function DailyBriefingPanel() {
         </div>
         <button
           type="button"
-          onClick={() => void handleGenerate()}
+          onClick={() => void handleGenerate({ reloadApplications: true })}
           disabled={generating}
           className="inline-flex items-center gap-2 px-3 py-1.5 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-60"
         >
