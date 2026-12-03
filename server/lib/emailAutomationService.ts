@@ -2010,6 +2010,7 @@ function pendingApprovalToEntry(
     id: row.id,
     inboundEmailId: row.inboundEmailId,
     approvalType: details.approvalType,
+    actionType: row.approvalType,
     applicationId: row.applicationId,
     proposedStatus: row.proposedStatus,
     currentStatus: row.currentStatus,

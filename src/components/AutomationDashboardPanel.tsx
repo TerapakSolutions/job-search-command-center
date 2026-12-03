@@ -14,20 +14,10 @@ import type {
   PendingApprovalEntry,
 } from '../types/emailAutomation';
 
-// The app found the employer but wouldn't create the application on its own
-// (most often the email doesn't name the role). Approving creates it.
-// A contact suggestion carries the same approval type, so tell them apart by
-// the reason the server queued it with.
-const CREATE_APPLICATION_REASONS = new Set([
-  'insufficient_company_role_extraction',
-  'no_application_match',
-]);
-
+// A job email the app wouldn't turn into an application on its own (most
+// often it doesn't name the role). Approving creates it.
 function isCreateApplicationApproval(approval: PendingApprovalEntry): boolean {
-  return (
-    approval.approvalType === 'no_matching_application' &&
-    CREATE_APPLICATION_REASONS.has(approval.reason)
-  );
+  return approval.actionType === 'create_application_suggestion';
 }
 
 export default function AutomationDashboardPanel() {
@@ -136,14 +126,20 @@ export default function AutomationDashboardPanel() {
                     : ''}
                 </p>
                 {approval.emailSubject && (
-                  <p className="text-xs text-gray-800 mt-0.5 truncate">{approval.emailSubject}</p>
+                  <p
+                    className="text-xs text-gray-800 mt-0.5 truncate"
+                    title={approval.emailSubject}
+                  >
+                    {approval.emailSubject}
+                  </p>
                 )}
                 {isCreateApplicationApproval(approval) ? (
                   <p className="text-xs text-gray-700 mt-0.5">
                     No application matches this email, and it doesn&apos;t name enough to
-                    create one automatically. <strong>Create application</strong> adds it; if
-                    the role isn&apos;t named, it&apos;s saved as &quot;Unknown role&quot; for
-                    you to set on Applications.
+                    create one automatically. <strong>Create application</strong> adds it when
+                    the email names the company; if the role isn&apos;t named, it&apos;s saved as
+                    &quot;Unknown role&quot; for you to set on Applications. No company in the
+                    email? Use <strong>New application</strong> on Applications instead.
                   </p>
                 ) : (
                   <>

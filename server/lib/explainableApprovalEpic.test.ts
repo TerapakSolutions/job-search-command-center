@@ -78,4 +78,39 @@ describe('explainable approval workflow', () => {
     expect(details.suggestedAction).toMatch(/offer/i);
     expect(details.confidence).toBe(55);
   });
+
+  it('says what approving does: a confirmation with no role is a create-application suggestion', () => {
+    // The dashboard tells this apart from a contact suggestion by actionType;
+    // approvalType, reason and reasonCode are the same for both.
+    const db = createTestDb();
+    const userId = seedTestUser(db);
+    const emailId = seedInboundEmail(db, {
+      id: 'email-no-role',
+      classification: 'Application Confirmation',
+      classificationConfidence: 95,
+      companyName: 'Acme',
+      positionTitle: null,
+      subject: 'Thanks for applying to Acme!',
+      processedAt: '2026-07-01T10:00:00.000Z',
+    });
+
+    applySafeAutomationRules(db, userId, emailId);
+    queueProcessingApproval(db, {
+      userId,
+      inboundEmailId: emailId,
+      approvalType: 'create_contact',
+      proposedStatus: 'saved',
+      confidence: 90,
+      reason: 'recruiter_without_application',
+      reasonCodes: ['recruiter_without_application', 'no_application_match'],
+    });
+
+    const pending = listPendingApprovalsForUser(db, userId);
+    const create = pending.find((p) => p.actionType === 'create_application_suggestion');
+    const contact = pending.find((p) => p.actionType === 'create_contact');
+    expect(create).toBeDefined();
+    expect(contact).toBeDefined();
+    expect(create!.approvalType).toBe(contact!.approvalType);
+    expect(create!.reason).toBe(contact!.reason);
+  });
 });

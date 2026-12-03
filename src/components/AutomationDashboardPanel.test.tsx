@@ -52,12 +52,15 @@ describe('AutomationDashboardPanel pending approvals', () => {
     return {
       id: 'approval-1',
       inboundEmailId: 'email-7',
+      // Shape as the server sends it (see explainableApprovalEpic.test.ts):
+      // reason holds the message, actionType says what approving does.
       approvalType: 'no_matching_application',
+      actionType: 'create_application_suggestion',
       applicationId: null,
       proposedStatus: 'applied',
       currentStatus: null,
       confidence: 95,
-      reason: 'insufficient_company_role_extraction',
+      reason: 'No existing application matches this email.',
       reasonCode: 'no_application_match',
       reasonMessage: 'No existing application matches this email.',
       suggestedAction:
@@ -89,15 +92,17 @@ describe('AutomationDashboardPanel pending approvals', () => {
     renderWith([approval({})]);
 
     expect(await screen.findByText('Confirm new application')).toBeTruthy();
-    expect(screen.getByText('Fw: Thanks for applying to Acme!')).toBeTruthy();
+    expect(screen.getByText('Fw: Thanks for applying to Acme!').getAttribute('title')).toBe(
+      'Fw: Thanks for applying to Acme!',
+    );
     expect(screen.getByRole('button', { name: /create application/i })).toBeTruthy();
-    expect(screen.getByText(/saved as "Unknown role"/)).toBeTruthy();
+    expect(screen.getByText(/saved as\s+"Unknown role"/)).toBeTruthy();
     // The server's old instruction contradicted what Approve does.
     expect(screen.queryByText(/Identify the company and role/)).toBeNull();
   });
 
   it('a recruiter-outreach suggestion is worded the same way', async () => {
-    renderWith([approval({ reason: 'no_application_match', proposedStatus: 'saved' })]);
+    renderWith([approval({ proposedStatus: 'saved' })]);
 
     expect(await screen.findByRole('button', { name: /create application/i })).toBeTruthy();
   });
@@ -105,8 +110,7 @@ describe('AutomationDashboardPanel pending approvals', () => {
   it('a contact suggestion with the same approval type keeps its own wording', async () => {
     renderWith([
       approval({
-        reason: 'recruiter_without_application',
-        reasonMessage: 'A recruiter was detected but no application is linked yet.',
+        actionType: 'create_contact',
         suggestedAction: 'Save the recruiter as a contact',
       }),
     ]);

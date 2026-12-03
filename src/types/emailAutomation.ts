@@ -88,6 +88,9 @@ export interface PendingApprovalEntry {
   id: string;
   inboundEmailId: string;
   approvalType: string;
+  /** What approving does (e.g. create_application_suggestion, create_contact).
+   * approvalType is the reason category and can be the same for both. */
+  actionType?: string;
   applicationId: string | null;
   proposedStatus: string;
   currentStatus: string | null;
