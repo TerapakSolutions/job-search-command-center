@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import http from 'node:http';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { createApp } from '../app.js';
 import { inboundEmails } from '../db/schema.js';
 import {
@@ -248,5 +248,84 @@ describe('postmark inbound webhook retries (#34)', () => {
     await close();
 
     expect(db.select().from(inboundEmails).all()).toHaveLength(2);
+  });
+
+  describe('when saving fails', () => {
+    function failInserts(db: ReturnType<typeof createTestDb>, when = '1') {
+      db.run(
+        sql.raw(
+          `CREATE TRIGGER fail_inbound_insert BEFORE INSERT ON inbound_emails WHEN ${when} ` +
+            `BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END;`,
+        ),
+      );
+    }
+    function restoreInserts(db: ReturnType<typeof createTestDb>) {
+      db.run(sql.raw('DROP TRIGGER fail_inbound_insert'));
+    }
+
+    beforeEach(() => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+    });
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('answers with an error so Postmark retries, and the retry is saved once', async () => {
+      const db = createTestDb();
+      seedTestUser(db, { email: 'seeker@example.com' });
+      const scheduled: string[] = [];
+      setInboundEmailProcessingScheduler((_db, emailId) => {
+        scheduled.push(emailId);
+      });
+      const payload = {
+        MessageID: 'save-fails-1',
+        Subject: 'Thanks for applying to Acme',
+        FromFull: { Email: 'no-reply@acme.example' },
+        OriginalRecipient: 'seeker@example.com',
+        TextBody: 'We received your application.',
+      };
+
+      const { baseUrl, close } = await startServer(db);
+      failInserts(db);
+      const failed = await post(baseUrl, payload);
+      const afterFailure = db.select().from(inboundEmails).all().length;
+      restoreInserts(db);
+      const retried = await post(baseUrl, payload);
+      await close();
+
+      expect(failed.status).toBe(500);
+      expect(failed.body.ok).toBe(false);
+      expect(afterFailure).toBe(0);
+      // The log line is the only trace a failure leaves on our side.
+      expect(console.error).toHaveBeenCalled();
+      expect(retried.status).toBe(200);
+      expect(db.select().from(inboundEmails).all()).toHaveLength(1);
+      expect(scheduled).toEqual([retried.body.id]);
+    });
+
+    it('a multi-message forward that fails partway is completed by the retry, without duplicates', async () => {
+      const db = createTestDb();
+      seedTestUser(db, { email: 'seeker@example.com' });
+      const scheduled: string[] = [];
+      setInboundEmailProcessingScheduler((_db, emailId) => {
+        scheduled.push(emailId);
+      });
+
+      const { baseUrl, close } = await startServer(db);
+      // The second message of the bundle fails to save; the first is stored.
+      failInserts(db, "json_extract(NEW.payload, '$.BundlePart') = 2");
+      const failed = await post(baseUrl, APPLE_MAIL_THREE_FORWARD_BUNDLE_PAYLOAD);
+      const afterFailure = db.select().from(inboundEmails).all().length;
+      restoreInserts(db);
+      const retried = await post(baseUrl, APPLE_MAIL_THREE_FORWARD_BUNDLE_PAYLOAD);
+      await close();
+
+      expect(failed.status).toBe(500);
+      expect(afterFailure).toBe(1);
+      expect(retried.status).toBe(200);
+      expect(db.select().from(inboundEmails).all()).toHaveLength(3);
+      expect(scheduled).toHaveLength(3);
+      expect(new Set(scheduled).size).toBe(3);
+    });
   });
 });
