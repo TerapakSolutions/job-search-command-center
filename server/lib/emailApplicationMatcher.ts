@@ -60,9 +60,9 @@ function recruiterMatchScore(
 
 // Automated senders (applicant-tracking systems, no-reply mailboxes) send for
 // many employers, so their address says nothing about which application an
-// email is about.
-// An employer's own talent@ or careers@ address does identify the employer.
-const AUTOMATED_LOCAL_PART = /^(?:no-?reply|do-?not-?reply|notifications?|mailer-daemon)\b/;
+// email is about. An employer's own talent@ or careers@ address does.
+const AUTOMATED_LOCAL_PART =
+  /(?:^|[._+-])(?:no[-_.]?reply|do[-_.]?not[-_.]?reply|notifications?|mailer-daemon)(?:$|[._+-])/;
 const ATS_DOMAINS = [
   'ashbyhq.com',
   'greenhouse.io',
@@ -75,16 +75,20 @@ const ATS_DOMAINS = [
   'workablemail.com',
 ];
 
-function isSharedSender(
+function isAutomatedSender(email: string): boolean {
+  if (!email) return true;
+  const [local = '', domain = ''] = email.split('@');
+  if (AUTOMATED_LOCAL_PART.test(local)) return true;
+  return ATS_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`));
+}
+
+// A person (an agency recruiter) saved on applications at more than one
+// company: their address finds those applications but scores none of them.
+function isMultiCompanyContact(
   email: string,
   userContacts: Array<typeof contacts.$inferSelect>,
   apps: Array<typeof applications.$inferSelect>,
 ): boolean {
-  if (!email) return true;
-  const [local = '', domain = ''] = email.split('@');
-  if (AUTOMATED_LOCAL_PART.test(local)) return true;
-  if (ATS_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`))) return true;
-  // Saved as a contact on applications at more than one company.
   const companies = new Set(
     userContacts
       .filter((c) => c.email.trim().toLowerCase() === email && c.applicationId)
@@ -140,7 +144,8 @@ function matchBookingByContact(
   userContacts: Array<typeof contacts.$inferSelect>,
 ): ApplicationMatch | null {
   if (!BOOKING_CLASSIFICATIONS.has(input.classification ?? '')) return null;
-  const recruiter = normalize(input.recruiterName);
+  // A recruiter "name" that is an address is the no-reply sender again.
+  const recruiter = input.recruiterName?.includes('@') ? '' : normalize(input.recruiterName);
   const subject = ` ${normalize(input.subject)} `;
   // An email that names a role is about that role: the recruiter's other
   // application only counts if its role fits (issue #14).
@@ -159,6 +164,7 @@ function matchBookingByContact(
 
   const named = userContacts.filter((contact) => {
     if (!contact.applicationId || !openApps.has(contact.applicationId)) return false;
+    if (contact.name.includes('@')) return false;
     const name = normalize(contact.name);
     if (name.split(' ').length < 2) return false;
     if (ownEmails.has(contact.email.trim().toLowerCase()) || (ownName && name === ownName)) {
@@ -228,7 +234,8 @@ export function matchEmailToApplications(
   }
 
   const fromEmail = input.fromEmail.trim().toLowerCase();
-  const senderIdentifies = !isSharedSender(fromEmail, userContacts, apps);
+  const senderIsPerson = !isAutomatedSender(fromEmail);
+  const senderScores = senderIsPerson && !isMultiCompanyContact(fromEmail, userContacts, apps);
   const matches: ApplicationMatch[] = [];
 
   for (const app of apps) {
@@ -258,7 +265,7 @@ export function matchEmailToApplications(
     let score = 0;
 
     const appContacts = userContacts.filter((c) => c.applicationId === app.id);
-    const emailContact = senderIdentifies
+    const personContact = senderIsPerson
       ? appContacts.find((c) => c.email.trim().toLowerCase() === fromEmail)
       : undefined;
 
@@ -268,12 +275,13 @@ export function matchEmailToApplications(
     // role title or a shared no-reply sender.
     if (
       input.companyName &&
-      !emailContact &&
+      !personContact &&
       companyMatchScore(input.companyName, app.company) < COMPANY_CANDIDATE_MIN
     ) {
       continue;
     }
 
+    const emailContact = senderScores ? personContact : undefined;
     if (emailContact) {
       score += 40;
       reasons.push(`Sender email matches contact ${emailContact.name}`);

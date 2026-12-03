@@ -303,17 +303,78 @@ describe('emailApplicationMatcher', () => {
       expect(result.bestMatch?.applicationId).toBe('app-client');
     });
 
-    it('a person\'s address saved on two companies\' applications identifies neither', () => {
+    it('an agency recruiter saved on two clients\' applications still finds the one whose role fits', () => {
+      // Review finding on #138: the role filter separates the clients.
       const db = createTestDb();
       const userId = seedTestUser(db);
-      seedApplication(db, userId, { id: 'app-a', company: 'Alpha', roleTitle: 'Engineering Manager' });
-      seedApplication(db, userId, { id: 'app-b', company: 'Beta', roleTitle: 'Engineering Manager' });
-      addContact(db, userId, 'app-a', 'Sam Vendor', 'sam@agency.com');
-      addContact(db, userId, 'app-b', 'Sam Vendor', 'sam@agency.com');
+      seedApplication(db, userId, { id: 'app-visit', company: 'Visit California', roleTitle: 'IT Solution Architect' });
+      seedApplication(db, userId, { id: 'app-kaiser', company: 'Kaiser', roleTitle: 'Director of Data Engineering' });
+      addContact(db, userId, 'app-visit', 'Dana Recruiter', 'dana@ledgent.com');
+      addContact(db, userId, 'app-kaiser', 'Dana Recruiter', 'dana@ledgent.com');
 
       const result = matchEmailToApplications(db, userId, {
         inboundEmailId: 'email-1',
-        fromEmail: 'sam@agency.com',
+        fromEmail: 'dana@ledgent.com',
+        companyName: 'Ledgent',
+        positionTitle: 'IT Solution Architect',
+        recruiterName: 'Dana Recruiter',
+        classification: 'Rejection',
+      });
+
+      expect(result.matches.map((m) => m.applicationId)).toEqual(['app-visit']);
+      // Found through her address, but it adds no score: the match is not
+      // confident on its own.
+      expect(result.matches[0].matchReasons.some((r) => r.startsWith('Sender email'))).toBe(false);
+    });
+
+    it('a recruiter name that is an address scores no contact', () => {
+      const db = createTestDb();
+      const userId = seedTestUser(db);
+      seedApplication(db, userId, { id: 'app-acme', company: 'Acme', roleTitle: 'Engineering Manager' });
+      addContact(db, userId, 'app-acme', 'alerts@acme-mail.example', 'alerts@acme-mail.example');
+
+      const result = matchEmailToApplications(db, userId, {
+        inboundEmailId: 'email-1',
+        fromEmail: 'someone@else.example',
+        companyName: 'Acme',
+        positionTitle: 'Engineering Manager',
+        recruiterName: 'alerts@acme-mail.example',
+      });
+
+      expect(result.matches[0].matchReasons.some((r) => r.startsWith('Recruiter name'))).toBe(false);
+    });
+
+    it('a booking whose recruiter is a no-reply address is not linked through a contact of that name', () => {
+      // Review finding on #138: the booking fallback read the address as a
+      // two-word "full name".
+      const db = createTestDb();
+      const userId = seedTestUser(db);
+      seedApplication(db, userId, { id: 'app-lattice', company: 'Lattice', roleTitle: 'Engineering Manager' });
+      addContact(db, userId, 'app-lattice', 'no-reply@us.greenhouse-mail.io', 'no-reply@us.greenhouse-mail.io');
+
+      const result = matchEmailToApplications(db, userId, {
+        inboundEmailId: 'email-1',
+        fromEmail: 'no-reply@us.greenhouse-mail.io',
+        companyName: 'Sourcegraph',
+        positionTitle: null,
+        recruiterName: 'no-reply@us.greenhouse-mail.io',
+        classification: 'Scheduling',
+        subject: 'Interview with Sourcegraph',
+      });
+
+      expect(result.bestMatch).toBeNull();
+      expect(result.matches).toHaveLength(0);
+    });
+
+    it('recognises no-reply addresses with a prefix or underscore', () => {
+      const db = createTestDb();
+      const userId = seedTestUser(db);
+      seedApplication(db, userId, { id: 'app-a', company: 'Alpha', roleTitle: 'Engineering Manager' });
+      addContact(db, userId, 'app-a', 'Alpha Jobs', 'jobs-noreply@alpha.example');
+
+      const result = matchEmailToApplications(db, userId, {
+        inboundEmailId: 'email-1',
+        fromEmail: 'jobs-noreply@alpha.example',
         companyName: 'Gamma',
         positionTitle: 'Engineering Manager',
         recruiterName: null,
