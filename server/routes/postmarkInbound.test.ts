@@ -288,12 +288,16 @@ describe('postmark inbound webhook retries (#34)', () => {
       const { baseUrl, close } = await startServer(db);
       failInserts(db);
       const failed = await post(baseUrl, payload);
+      const afterFailure = db.select().from(inboundEmails).all().length;
       restoreInserts(db);
       const retried = await post(baseUrl, payload);
       await close();
 
       expect(failed.status).toBe(500);
       expect(failed.body.ok).toBe(false);
+      expect(afterFailure).toBe(0);
+      // The log line is the only trace a failure leaves on our side.
+      expect(console.error).toHaveBeenCalled();
       expect(retried.status).toBe(200);
       expect(db.select().from(inboundEmails).all()).toHaveLength(1);
       expect(scheduled).toEqual([retried.body.id]);

@@ -63,9 +63,10 @@ export function postmarkInboundRouter(db: Db): Router {
         res.status(200).json({ ok: true, ids });
       } catch (err) {
         // Answer with an error so Postmark retries: a 200 here told Postmark
-        // the email was delivered, and it was lost without a trace. Retries
-        // are safe: a message (or bundle part) already saved is found by
-        // MessageID and not saved again.
+        // the email was delivered, and it was lost without a trace. A retry
+        // never saves twice: a message (or bundle part) already saved is
+        // found by MessageID and skipped. Skipped means not scheduled either,
+        // so a row saved before a scheduling error waits for startup recovery.
         console.error('[postmark/inbound] failed to save inbound email', err);
         res.status(500).json({ ok: false, saved: false });
       }
