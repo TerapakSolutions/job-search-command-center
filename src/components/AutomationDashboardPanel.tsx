@@ -14,6 +14,12 @@ import type {
   PendingApprovalEntry,
 } from '../types/emailAutomation';
 
+// A job email the app wouldn't turn into an application on its own (most
+// often it doesn't name the role). Approving creates it.
+function isCreateApplicationApproval(approval: PendingApprovalEntry): boolean {
+  return approval.actionType === 'create_application_suggestion';
+}
+
 export default function AutomationDashboardPanel() {
   const demoMode = isDemoMode();
   const [summary, setSummary] = useState<AutomationDashboardSummary | null>(null);
@@ -111,18 +117,40 @@ export default function AutomationDashboardPanel() {
                 className="border border-amber-200 bg-amber-50 rounded-lg px-3 py-2 text-sm"
               >
                 <p className="font-medium text-gray-900">
-                  {approvalTypeLabel(approval.approvalType)}
+                  {isCreateApplicationApproval(approval)
+                    ? 'Confirm new application'
+                    : approvalTypeLabel(approval.approvalType)}
                   {approval.company ? ` — ${approval.company}` : ''}
                   {approval.currentStatus && approval.proposedStatus
                     ? `: ${approval.currentStatus} → ${approval.proposedStatus}`
                     : ''}
                 </p>
-                <p className="text-xs text-gray-700 mt-0.5">{approval.reasonMessage}</p>
-                <p className="text-xs text-gray-600 mt-0.5">
-                  {approval.suggestedAction} · {approval.confidence}% confidence
-                  {approval.confidence < approval.autoApprovalThreshold &&
-                    ` (needs ${approval.autoApprovalThreshold}%+)`}
-                </p>
+                {approval.emailSubject && (
+                  <p
+                    className="text-xs text-gray-800 mt-0.5 truncate"
+                    title={approval.emailSubject}
+                  >
+                    {approval.emailSubject}
+                  </p>
+                )}
+                {isCreateApplicationApproval(approval) ? (
+                  <p className="text-xs text-gray-700 mt-0.5">
+                    No application matches this email, and it doesn&apos;t name enough to
+                    create one automatically. <strong>Create application</strong> adds it when
+                    the email names the company; if the role isn&apos;t named, it&apos;s saved as
+                    &quot;Unknown role&quot; for you to set on Applications. No company in the
+                    email? Use <strong>New application</strong> on Applications instead.
+                  </p>
+                ) : (
+                  <>
+                    <p className="text-xs text-gray-700 mt-0.5">{approval.reasonMessage}</p>
+                    <p className="text-xs text-gray-600 mt-0.5">
+                      {approval.suggestedAction} · {approval.confidence}% confidence
+                      {approval.confidence < approval.autoApprovalThreshold &&
+                        ` (needs ${approval.autoApprovalThreshold}%+)`}
+                    </p>
+                  </>
+                )}
                 <div className="flex gap-2 mt-2">
                   <button
                     type="button"
@@ -131,7 +159,7 @@ export default function AutomationDashboardPanel() {
                     className="inline-flex items-center gap-1 px-2 py-1 text-xs bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-60"
                   >
                     <FiCheck size={12} />
-                    Approve
+                    {isCreateApplicationApproval(approval) ? 'Create application' : 'Approve'}
                   </button>
                   <button
                     type="button"
