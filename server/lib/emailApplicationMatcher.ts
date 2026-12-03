@@ -58,6 +58,47 @@ function recruiterMatchScore(
   return Math.round(tokenOverlap(a, b) * 10);
 }
 
+// Automated senders (applicant-tracking systems, no-reply mailboxes) send for
+// many employers, so their address says nothing about which application an
+// email is about.
+// An employer's own talent@ or careers@ address does identify the employer.
+const AUTOMATED_LOCAL_PART = /^(?:no-?reply|do-?not-?reply|notifications?|mailer-daemon)\b/;
+const ATS_DOMAINS = [
+  'ashbyhq.com',
+  'greenhouse.io',
+  'greenhouse-mail.io',
+  'myworkday.com',
+  'lever.co',
+  'smartrecruiters.com',
+  'icims.com',
+  'jobvite.com',
+  'workablemail.com',
+];
+
+function isSharedSender(
+  email: string,
+  userContacts: Array<typeof contacts.$inferSelect>,
+  apps: Array<typeof applications.$inferSelect>,
+): boolean {
+  if (!email) return true;
+  const [local = '', domain = ''] = email.split('@');
+  if (AUTOMATED_LOCAL_PART.test(local)) return true;
+  if (ATS_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`))) return true;
+  // Saved as a contact on applications at more than one company.
+  const companies = new Set(
+    userContacts
+      .filter((c) => c.email.trim().toLowerCase() === email && c.applicationId)
+      .map((c) => normalize(apps.find((a) => a.id === c.applicationId)?.company)),
+  );
+  companies.delete('');
+  return companies.size > 1;
+}
+
+// The lowest company score that makes an application a candidate. Equal
+// names score 30 and one name inside the other 25; a partial word overlap
+// ("Capital One" / "One Medical") scores below this.
+const COMPANY_CANDIDATE_MIN = 20;
+
 export interface MatchEmailInput {
   inboundEmailId: string;
   fromEmail: string;
@@ -187,6 +228,7 @@ export function matchEmailToApplications(
   }
 
   const fromEmail = input.fromEmail.trim().toLowerCase();
+  const senderIdentifies = !isSharedSender(fromEmail, userContacts, apps);
   const matches: ApplicationMatch[] = [];
 
   for (const app of apps) {
@@ -216,9 +258,22 @@ export function matchEmailToApplications(
     let score = 0;
 
     const appContacts = userContacts.filter((c) => c.applicationId === app.id);
-    const emailContact = appContacts.find(
-      (c) => c.email.trim().toLowerCase() === fromEmail,
-    );
+    const emailContact = senderIdentifies
+      ? appContacts.find((c) => c.email.trim().toLowerCase() === fromEmail)
+      : undefined;
+
+    // An email that names its company is about that company. Another
+    // company's application is a candidate only through a person's own
+    // address saved on it (an agency recruiter), never through a similar
+    // role title or a shared no-reply sender.
+    if (
+      input.companyName &&
+      !emailContact &&
+      companyMatchScore(input.companyName, app.company) < COMPANY_CANDIDATE_MIN
+    ) {
+      continue;
+    }
+
     if (emailContact) {
       score += 40;
       reasons.push(`Sender email matches contact ${emailContact.name}`);
@@ -240,7 +295,8 @@ export function matchEmailToApplications(
       }
     }
 
-    if (input.recruiterName) {
+    // A recruiter "name" that is an address is the no-reply sender again.
+    if (input.recruiterName && !input.recruiterName.includes('@')) {
       for (const contact of appContacts) {
         const recruiterScore = recruiterMatchScore(
           input.recruiterName,

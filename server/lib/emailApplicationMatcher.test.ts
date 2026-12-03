@@ -191,4 +191,135 @@ describe('emailApplicationMatcher', () => {
     // ...but it must NOT be accepted as a confident match.
     expect(result.bestMatch).toBeNull();
   });
+
+  describe('shared senders and other companies (production noise, 2026-12)', () => {
+    function addContact(
+      db: ReturnType<typeof createTestDb>,
+      userId: string,
+      applicationId: string,
+      name: string,
+      email: string,
+    ) {
+      const ts = nowIso();
+      db.insert(contacts)
+        .values({
+          id: createId(),
+          userId,
+          applicationId,
+          name,
+          email,
+          linkedIn: '',
+          messageNotes: '',
+          nextAction: '',
+          createdAt: ts,
+          updatedAt: ts,
+        })
+        .run();
+    }
+
+    it('an ATS no-reply address saved on other companies\' applications matches none of them', () => {
+      // Real shape: Sourcegraph confirmation from Greenhouse; Lattice, Pinterest
+      // and Censys each had the Greenhouse address saved as a contact, so each
+      // scored 55 and the email needed a manual pick.
+      const db = createTestDb();
+      const userId = seedTestUser(db);
+      for (const [id, company] of [
+        ['app-lattice', 'Lattice'],
+        ['app-pinterest', 'Pinterest'],
+        ['app-censys', 'Censys'],
+      ]) {
+        seedApplication(db, userId, { id, company, roleTitle: 'Engineering Manager' });
+        addContact(db, userId, id, 'no-reply@us.greenhouse-mail.io', 'no-reply@us.greenhouse-mail.io');
+      }
+
+      const result = matchEmailToApplications(db, userId, {
+        inboundEmailId: 'email-1',
+        fromEmail: 'no-reply@us.greenhouse-mail.io',
+        companyName: 'Sourcegraph',
+        positionTitle: null,
+        recruiterName: 'no-reply@us.greenhouse-mail.io',
+        classification: 'Application Confirmation',
+      });
+
+      expect(result.matches).toHaveLength(0);
+      expect(result.requiresManualSelection).toBe(false);
+      expect(result.bestMatch).toBeNull();
+    });
+
+    it('a no-reply sender adds nothing even at the right company', () => {
+      const db = createTestDb();
+      const userId = seedTestUser(db);
+      seedApplication(db, userId, { id: 'app-docker', company: 'Docker', roleTitle: 'Engineering Manager' });
+      addContact(db, userId, 'app-docker', 'Docker Recruiting Team', 'no-reply@ashbyhq.com');
+
+      const result = matchEmailToApplications(db, userId, {
+        inboundEmailId: 'email-1',
+        fromEmail: 'no-reply@ashbyhq.com',
+        companyName: 'Docker',
+        positionTitle: 'Engineering Manager',
+        recruiterName: null,
+      });
+
+      expect(result.matches[0].matchReasons.some((r) => r.startsWith('Sender email'))).toBe(false);
+      // Company and role alone still make a confident match.
+      expect(result.bestMatch?.applicationId).toBe('app-docker');
+    });
+
+    it('another company\'s application with a similar role title is not a candidate', () => {
+      // Real shape: a Buildertrend rejection listed NVIDIA, Temporal and
+      // Honeycomb applications as candidates on role words alone.
+      const db = createTestDb();
+      const userId = seedTestUser(db);
+      seedApplication(db, userId, { id: 'app-nvidia', company: 'NVIDIA', roleTitle: 'Manager, Software Engineering' });
+      seedApplication(db, userId, { id: 'app-temporal', company: 'Temporal', roleTitle: 'Senior Engineering Manager' });
+
+      const result = matchEmailToApplications(db, userId, {
+        inboundEmailId: 'email-1',
+        fromEmail: 'no-reply@buildertrend.com',
+        companyName: 'Buildertrend',
+        positionTitle: 'Senior Manager, Software Engineering',
+        recruiterName: null,
+        classification: 'Rejection',
+      });
+
+      expect(result.matches).toHaveLength(0);
+      expect(result.requiresManualSelection).toBe(false);
+    });
+
+    it('a person\'s own address still links an agency email to the client\'s application', () => {
+      const db = createTestDb();
+      const userId = seedTestUser(db);
+      seedApplication(db, userId, { id: 'app-client', company: 'Visit California', roleTitle: 'IT Solution Architect' });
+      addContact(db, userId, 'app-client', 'Dana Recruiter', 'dana@ledgent.com');
+
+      const result = matchEmailToApplications(db, userId, {
+        inboundEmailId: 'email-1',
+        fromEmail: 'dana@ledgent.com',
+        companyName: 'Ledgent',
+        positionTitle: 'IT Solution Architect',
+        recruiterName: 'Dana Recruiter',
+      });
+
+      expect(result.bestMatch?.applicationId).toBe('app-client');
+    });
+
+    it('a person\'s address saved on two companies\' applications identifies neither', () => {
+      const db = createTestDb();
+      const userId = seedTestUser(db);
+      seedApplication(db, userId, { id: 'app-a', company: 'Alpha', roleTitle: 'Engineering Manager' });
+      seedApplication(db, userId, { id: 'app-b', company: 'Beta', roleTitle: 'Engineering Manager' });
+      addContact(db, userId, 'app-a', 'Sam Vendor', 'sam@agency.com');
+      addContact(db, userId, 'app-b', 'Sam Vendor', 'sam@agency.com');
+
+      const result = matchEmailToApplications(db, userId, {
+        inboundEmailId: 'email-1',
+        fromEmail: 'sam@agency.com',
+        companyName: 'Gamma',
+        positionTitle: 'Engineering Manager',
+        recruiterName: null,
+      });
+
+      expect(result.matches).toHaveLength(0);
+    });
+  });
 });
