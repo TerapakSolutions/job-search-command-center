@@ -47,4 +47,73 @@ describe('AutomationDashboardPanel pending approvals', () => {
     const link = await screen.findByRole('link', { name: /open email/i });
     expect(link.getAttribute('href')).toBe('/inbound-emails?email=email-42');
   });
+
+  function approval(overrides: Record<string, unknown>) {
+    return {
+      id: 'approval-1',
+      inboundEmailId: 'email-7',
+      approvalType: 'no_matching_application',
+      applicationId: null,
+      proposedStatus: 'applied',
+      currentStatus: null,
+      confidence: 95,
+      reason: 'insufficient_company_role_extraction',
+      reasonCode: 'no_application_match',
+      reasonMessage: 'No existing application matches this email.',
+      suggestedAction:
+        'Identify the company and role from this confirmation before creating an application',
+      autoApprovalThreshold: 75,
+      stopReason: '',
+      candidateMatches: [],
+      status: 'pending',
+      createdAt: '2026-12-03T19:39:00.000Z',
+      emailSubject: 'Fw: Thanks for applying to Acme!',
+      ...overrides,
+    };
+  }
+
+  function renderWith(pendingApprovals: unknown[]) {
+    jest.mocked(client.fetchAutomationDashboard).mockResolvedValue({
+      recentActions: [],
+      attentionApplications: [],
+      pendingApprovals,
+    } as never);
+    render(
+      <MemoryRouter>
+        <AutomationDashboardPanel />
+      </MemoryRouter>,
+    );
+  }
+
+  it('a confirmation the app would not create on its own says what Approve does and names the email', async () => {
+    renderWith([approval({})]);
+
+    expect(await screen.findByText('Confirm new application')).toBeTruthy();
+    expect(screen.getByText('Fw: Thanks for applying to Acme!')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /create application/i })).toBeTruthy();
+    expect(screen.getByText(/saved as "Unknown role"/)).toBeTruthy();
+    // The server's old instruction contradicted what Approve does.
+    expect(screen.queryByText(/Identify the company and role/)).toBeNull();
+  });
+
+  it('a recruiter-outreach suggestion is worded the same way', async () => {
+    renderWith([approval({ reason: 'no_application_match', proposedStatus: 'saved' })]);
+
+    expect(await screen.findByRole('button', { name: /create application/i })).toBeTruthy();
+  });
+
+  it('a contact suggestion with the same approval type keeps its own wording', async () => {
+    renderWith([
+      approval({
+        reason: 'recruiter_without_application',
+        reasonMessage: 'A recruiter was detected but no application is linked yet.',
+        suggestedAction: 'Save the recruiter as a contact',
+      }),
+    ]);
+
+    expect(await screen.findByText('No matching application')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^approve$/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /create application/i })).toBeNull();
+    expect(screen.getByText(/Save the recruiter as a contact/)).toBeTruthy();
+  });
 });
