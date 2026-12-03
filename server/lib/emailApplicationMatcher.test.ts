@@ -191,4 +191,193 @@ describe('emailApplicationMatcher', () => {
     // ...but it must NOT be accepted as a confident match.
     expect(result.bestMatch).toBeNull();
   });
+
+  describe('shared senders and other companies', () => {
+    function addContact(
+      db: ReturnType<typeof createTestDb>,
+      userId: string,
+      applicationId: string,
+      name: string,
+      email: string,
+    ) {
+      const ts = nowIso();
+      db.insert(contacts)
+        .values({
+          id: createId(),
+          userId,
+          applicationId,
+          name,
+          email,
+          linkedIn: '',
+          messageNotes: '',
+          nextAction: '',
+          createdAt: ts,
+          updatedAt: ts,
+        })
+        .run();
+    }
+
+    it('an ATS no-reply address saved on other companies\' applications matches none of them', () => {
+      // Each application has the ATS address saved as a contact; before, each
+      // scored the same and the email needed a manual pick.
+      const db = createTestDb();
+      const userId = seedTestUser(db);
+      for (const [id, company] of [
+        ['app-globex', 'Globex'],
+        ['app-umbrella', 'Umbrella'],
+        ['app-hooli', 'Hooli'],
+      ]) {
+        seedApplication(db, userId, { id, company, roleTitle: 'Engineering Manager' });
+        addContact(db, userId, id, 'no-reply@ats.example', 'no-reply@ats.example');
+      }
+
+      const result = matchEmailToApplications(db, userId, {
+        inboundEmailId: 'email-1',
+        fromEmail: 'no-reply@ats.example',
+        companyName: 'Initech',
+        positionTitle: null,
+        recruiterName: 'no-reply@ats.example',
+        classification: 'Application Confirmation',
+      });
+
+      expect(result.matches).toHaveLength(0);
+      expect(result.requiresManualSelection).toBe(false);
+      expect(result.bestMatch).toBeNull();
+    });
+
+    it('a no-reply sender adds nothing even at the right company', () => {
+      const db = createTestDb();
+      const userId = seedTestUser(db);
+      seedApplication(db, userId, { id: 'app-acme', company: 'Acme', roleTitle: 'Engineering Manager' });
+      addContact(db, userId, 'app-acme', 'Acme Recruiting Team', 'no-reply@ats.example');
+
+      const result = matchEmailToApplications(db, userId, {
+        inboundEmailId: 'email-1',
+        fromEmail: 'no-reply@ats.example',
+        companyName: 'Acme',
+        positionTitle: 'Engineering Manager',
+        recruiterName: null,
+      });
+
+      expect(result.matches[0].matchReasons.some((r) => r.startsWith('Sender email'))).toBe(false);
+      // Company and role alone still make a confident match.
+      expect(result.bestMatch?.applicationId).toBe('app-acme');
+    });
+
+    it('another company\'s application with a similar role title is not a candidate', () => {
+      // Before, both applications were candidates on role words alone.
+      const db = createTestDb();
+      const userId = seedTestUser(db);
+      seedApplication(db, userId, { id: 'app-globex', company: 'Globex', roleTitle: 'Manager, Widget Engineering' });
+      seedApplication(db, userId, { id: 'app-umbrella', company: 'Umbrella', roleTitle: 'Senior Widget Engineering Manager' });
+
+      const result = matchEmailToApplications(db, userId, {
+        inboundEmailId: 'email-1',
+        fromEmail: 'no-reply@initech.example',
+        companyName: 'Initech',
+        positionTitle: 'Senior Manager, Widget Engineering',
+        recruiterName: null,
+        classification: 'Rejection',
+      });
+
+      expect(result.matches).toHaveLength(0);
+      expect(result.requiresManualSelection).toBe(false);
+    });
+
+    it('a person\'s own address still links an agency email to the client\'s application', () => {
+      const db = createTestDb();
+      const userId = seedTestUser(db);
+      seedApplication(db, userId, { id: 'app-client', company: 'Globex', roleTitle: 'Widget Solutions Architect' });
+      addContact(db, userId, 'app-client', 'Pat Recruiter', 'recruiter@agency.example');
+
+      const result = matchEmailToApplications(db, userId, {
+        inboundEmailId: 'email-1',
+        fromEmail: 'recruiter@agency.example',
+        companyName: 'Agency Partners',
+        positionTitle: 'Widget Solutions Architect',
+        recruiterName: 'Pat Recruiter',
+      });
+
+      expect(result.bestMatch?.applicationId).toBe('app-client');
+    });
+
+    it('an agency recruiter saved on two clients\' applications still finds the one whose role fits', () => {
+      // The role filter separates the clients.
+      const db = createTestDb();
+      const userId = seedTestUser(db);
+      seedApplication(db, userId, { id: 'app-globex', company: 'Globex', roleTitle: 'Widget Solutions Architect' });
+      seedApplication(db, userId, { id: 'app-umbrella', company: 'Umbrella', roleTitle: 'Director of Gadget Analytics' });
+      addContact(db, userId, 'app-globex', 'Pat Recruiter', 'recruiter@agency.example');
+      addContact(db, userId, 'app-umbrella', 'Pat Recruiter', 'recruiter@agency.example');
+
+      const result = matchEmailToApplications(db, userId, {
+        inboundEmailId: 'email-1',
+        fromEmail: 'recruiter@agency.example',
+        companyName: 'Agency Partners',
+        positionTitle: 'Widget Solutions Architect',
+        recruiterName: 'Pat Recruiter',
+        classification: 'Rejection',
+      });
+
+      expect(result.matches.map((m) => m.applicationId)).toEqual(['app-globex']);
+      // Found through her address, but it adds no score: the match is not
+      // confident on its own.
+      expect(result.matches[0].matchReasons.some((r) => r.startsWith('Sender email'))).toBe(false);
+    });
+
+    it('a recruiter name that is an address scores no contact', () => {
+      const db = createTestDb();
+      const userId = seedTestUser(db);
+      seedApplication(db, userId, { id: 'app-acme', company: 'Acme', roleTitle: 'Engineering Manager' });
+      addContact(db, userId, 'app-acme', 'alerts@acme-mail.example', 'alerts@acme-mail.example');
+
+      const result = matchEmailToApplications(db, userId, {
+        inboundEmailId: 'email-1',
+        fromEmail: 'someone@else.example',
+        companyName: 'Acme',
+        positionTitle: 'Engineering Manager',
+        recruiterName: 'alerts@acme-mail.example',
+      });
+
+      expect(result.matches[0].matchReasons.some((r) => r.startsWith('Recruiter name'))).toBe(false);
+    });
+
+    it('a booking whose recruiter is a no-reply address is not linked through a contact of that name', () => {
+      // The booking fallback read the address as a two-word "full name".
+      const db = createTestDb();
+      const userId = seedTestUser(db);
+      seedApplication(db, userId, { id: 'app-globex', company: 'Globex', roleTitle: 'Engineering Manager' });
+      addContact(db, userId, 'app-globex', 'no-reply@ats.example', 'no-reply@ats.example');
+
+      const result = matchEmailToApplications(db, userId, {
+        inboundEmailId: 'email-1',
+        fromEmail: 'no-reply@ats.example',
+        companyName: 'Initech',
+        positionTitle: null,
+        recruiterName: 'no-reply@ats.example',
+        classification: 'Scheduling',
+        subject: 'Interview with Initech',
+      });
+
+      expect(result.bestMatch).toBeNull();
+      expect(result.matches).toHaveLength(0);
+    });
+
+    it('recognises no-reply addresses with a prefix or underscore', () => {
+      const db = createTestDb();
+      const userId = seedTestUser(db);
+      seedApplication(db, userId, { id: 'app-a', company: 'Globex', roleTitle: 'Engineering Manager' });
+      addContact(db, userId, 'app-a', 'Globex Jobs', 'jobs-noreply@globex.example');
+
+      const result = matchEmailToApplications(db, userId, {
+        inboundEmailId: 'email-1',
+        fromEmail: 'jobs-noreply@globex.example',
+        companyName: 'Initech',
+        positionTitle: 'Engineering Manager',
+        recruiterName: null,
+      });
+
+      expect(result.matches).toHaveLength(0);
+    });
+  });
 });
