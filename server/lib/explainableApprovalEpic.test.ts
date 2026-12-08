@@ -79,18 +79,21 @@ describe('explainable approval workflow', () => {
     expect(details.confidence).toBe(55);
   });
 
-  it('says what approving does: a confirmation with no role is a create-application suggestion', () => {
+  it('says what approving does: a confirmation with no identifiable company is a create-application suggestion', () => {
     // The dashboard tells this apart from a contact suggestion by actionType;
     // approvalType, reason and reasonCode are the same for both.
     const db = createTestDb();
     const userId = seedTestUser(db);
     const emailId = seedInboundEmail(db, {
       id: 'email-no-role',
+      // A company-only confirmation now creates an "Unknown role" application;
+      // the approval remains for one that names no employer at all.
+      fromEmail: 'no-reply@us.greenhouse-mail.io',
       classification: 'Application Confirmation',
       classificationConfidence: 95,
-      companyName: 'Acme',
+      companyName: null,
       positionTitle: null,
-      subject: 'Thanks for applying to Acme!',
+      subject: 'Thanks for applying!',
       processedAt: '2026-07-01T10:00:00.000Z',
     });
 

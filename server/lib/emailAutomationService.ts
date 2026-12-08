@@ -448,8 +448,9 @@ export function createApplicationFromEmail(
   const row = getEmailForUser(db, userId, emailId);
   if (!row) return null;
 
-  // Human-confirmed creation (allowMissingRole) needs only a real company —
-  // the role is stored as "Unknown role" and the user fills it in. Automatic
+  // allowMissingRole needs only a real company — the role is stored as
+  // "Unknown role" and the user fills it in. Used for human-confirmed creation
+  // and for high-confidence Application Confirmations; other automatic
   // creation stays strict (company AND role) to avoid junk applications.
   const creationIdentified = options.allowMissingRole
     ? hasIdentifiedCompany({

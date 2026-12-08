@@ -162,7 +162,7 @@ describe('an Application Confirmation joins an existing application only for the
     },
   );
 
-  it('no role on the email + closed application at the company -> no match; queues the create-application approval as today', () => {
+  it('no role on the email + closed application at the company -> no match; creates an "Unknown role" application', () => {
     const db = createTestDb();
     const userId = seedTestUser(db);
     seedAppWithContact(db, userId, { id: 'app-old', roleTitle: OLD_ROLE, status: 'rejected' });
@@ -172,14 +172,35 @@ describe('an Application Confirmation joins an existing application only for the
     const { emailId } = processEmail(db, userId, null);
 
     const apps = appsFor(db, userId);
-    expect(apps).toHaveLength(1);
-    expect(apps[0].status).toBe('rejected');
+    expect(apps).toHaveLength(2);
+    expect(apps.find((a) => a.id === 'app-old')!.status).toBe('rejected');
+    const created = apps.find((a) => a.id !== 'app-old')!;
+    expect(created.company).toBe(COMPANY);
+    expect(created.roleTitle).toBe('Unknown role');
+    expect(created.status).toBe('applied');
+    expect(created.dateApplied).toBe('2026-12-01');
     const approvals = db
       .select()
       .from(emailAutomationPendingApprovals)
       .where(eq(emailAutomationPendingApprovals.inboundEmailId, emailId))
       .all();
-    expect(approvals.map((a) => a.approvalType)).toContain('create_application_suggestion');
+    expect(approvals.map((a) => a.approvalType)).not.toContain('create_application_suggestion');
+  });
+
+  it('no role on the email + OPEN "Unknown role" application at the company -> no second application', () => {
+    const db = createTestDb();
+    const userId = seedTestUser(db);
+    seedAppWithContact(db, userId, { id: 'app-old', roleTitle: 'Unknown role', status: 'applied' });
+
+    const { emailId } = processEmail(db, userId, null);
+
+    expect(appsFor(db, userId)).toHaveLength(1);
+    const approvals = db
+      .select()
+      .from(emailAutomationPendingApprovals)
+      .where(eq(emailAutomationPendingApprovals.inboundEmailId, emailId))
+      .all();
+    expect(approvals.map((a) => a.approvalType)).not.toContain('create_application_suggestion');
   });
 
   it('control: same role on an OPEN application -> still matches; no new application', () => {
@@ -226,5 +247,36 @@ describe('other classifications keep today\'s matching', () => {
     expect(match(db, userId, OLD_ROLE, 'Recruiter Outreach').bestMatch?.applicationId).toBe(
       'app-old',
     );
+  });
+});
+
+describe('a company-only confirmation counts the day it arrives', () => {
+  it('"Thank you for applying to Globex!" with no extracted company or role -> "Unknown role" application dated that day, no approval', () => {
+    const db = createTestDb();
+    const userId = seedTestUser(db);
+    const emailId = seedInboundEmail(db, {
+      fromEmail: 'no-reply@ashbyhq.com',
+      subject: 'Fwd: Thank you for applying to Globex!',
+      classification: 'Application Confirmation',
+      classificationConfidence: 95,
+      companyName: null,
+      positionTitle: null,
+      receivedAt: '2026-12-08T17:52:00.000Z',
+    });
+
+    applySafeAutomationRules(db, userId, emailId);
+
+    const apps = appsFor(db, userId);
+    expect(apps).toHaveLength(1);
+    expect(apps[0].company).toBe('Globex');
+    expect(apps[0].roleTitle).toBe('Unknown role');
+    expect(apps[0].status).toBe('applied');
+    expect(apps[0].dateApplied).toBe('2026-12-08');
+    const approvals = db
+      .select()
+      .from(emailAutomationPendingApprovals)
+      .where(eq(emailAutomationPendingApprovals.inboundEmailId, emailId))
+      .all();
+    expect(approvals).toHaveLength(0);
   });
 });

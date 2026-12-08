@@ -221,16 +221,22 @@ export function applySafeAutomationRules(
         });
       }
     } else if (!analysis.duplicateApplicationId) {
+      // A high-confidence confirmation is proof of an application, so it counts
+      // the day it arrives even when only the company is named ("Thank you for
+      // applying to Acme!"): create it as "Unknown role" rather than parking it
+      // in approvals, where it didn't count toward the day's goal. Only a
+      // confirmation with no identifiable company still needs a person.
       if (
-        hasIdentifiedCompanyAndRole({
+        hasIdentifiedCompany({
           companyName: row.companyName,
           originalCompany: row.originalCompany,
-          positionTitle: row.positionTitle,
           subject: row.originalSubject ?? row.subject,
           senderEmail: row.originalSenderEmail ?? row.fromEmail,
         })
       ) {
-        const createResult = createApplicationFromEmail(db, userId, emailId);
+        const createResult = createApplicationFromEmail(db, userId, emailId, {
+          allowMissingRole: true,
+        });
         if (createResult) {
           results.push(createResult);
           if (createResult.success && createResult.changes.applicationId) {
