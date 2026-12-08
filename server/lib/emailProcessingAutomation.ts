@@ -1,6 +1,6 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
-import { inboundEmails } from '../db/schema.js';
+import { emailAutomationPendingApprovals, inboundEmails } from '../db/schema.js';
 import {
   analyzeEmailAutomation,
   createApplicationFromEmail,
@@ -226,20 +226,44 @@ export function applySafeAutomationRules(
       // applying to Acme!"): create it as "Unknown role" rather than parking it
       // in approvals, where it didn't count toward the day's goal. Only a
       // confirmation with no identifiable company still needs a person.
-      if (
-        hasIdentifiedCompany({
-          companyName: row.companyName,
-          originalCompany: row.originalCompany,
-          subject: row.originalSubject ?? row.subject,
-          senderEmail: row.originalSenderEmail ?? row.fromEmail,
-        })
-      ) {
+      // Without a role, the company must come from the email's content, not
+      // the sender's domain: a job board (linkedin.com, indeed.com) isn't the
+      // employer.
+      const subject = row.originalSubject ?? row.subject;
+      const companyAndRole = hasIdentifiedCompanyAndRole({
+        companyName: row.companyName,
+        originalCompany: row.originalCompany,
+        positionTitle: row.positionTitle,
+        subject,
+        senderEmail: row.originalSenderEmail ?? row.fromEmail,
+      });
+      const companyFromContent = hasIdentifiedCompany({
+        companyName: row.companyName,
+        originalCompany: row.originalCompany,
+        subject,
+        senderEmail: null,
+      });
+      if (companyAndRole || companyFromContent) {
         const createResult = createApplicationFromEmail(db, userId, emailId, {
           allowMissingRole: true,
         });
         if (createResult) {
           results.push(createResult);
           if (createResult.success && createResult.changes.applicationId) {
+            // An approval queued for this email before (e.g. by an earlier
+            // run) is now done; left pending, approving it would add a second
+            // application.
+            db.update(emailAutomationPendingApprovals)
+              .set({ status: 'approved', resolvedAt: new Date().toISOString() })
+              .where(
+                and(
+                  eq(emailAutomationPendingApprovals.inboundEmailId, emailId),
+                  eq(emailAutomationPendingApprovals.userId, userId),
+                  eq(emailAutomationPendingApprovals.approvalType, 'create_application_suggestion'),
+                  eq(emailAutomationPendingApprovals.status, 'pending'),
+                ),
+              )
+              .run();
             const pipelineResult = updatePipelineFromEmail(db, userId, emailId, {
               applicationId: String(createResult.changes.applicationId),
               status: 'applied',

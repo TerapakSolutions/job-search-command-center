@@ -192,9 +192,14 @@ describe('an Application Confirmation joins an existing application only for the
     const userId = seedTestUser(db);
     seedAppWithContact(db, userId, { id: 'app-old', roleTitle: 'Unknown role', status: 'applied' });
 
-    const { emailId } = processEmail(db, userId, null);
+    const { emailId, result } = processEmail(db, userId, null);
 
-    expect(appsFor(db, userId)).toHaveLength(1);
+    const apps = appsFor(db, userId);
+    expect(apps).toHaveLength(1);
+    expect(apps[0].id).toBe('app-old');
+    expect(apps[0].status).toBe('applied');
+    expect(apps[0].roleTitle).toBe('Unknown role');
+    expect(result).toBeTruthy();
     const approvals = db
       .select()
       .from(emailAutomationPendingApprovals)
@@ -278,5 +283,91 @@ describe('a company-only confirmation counts the day it arrives', () => {
       .where(eq(emailAutomationPendingApprovals.inboundEmailId, emailId))
       .all();
     expect(approvals).toHaveLength(0);
+  });
+});
+
+describe('company-only creation guards (review follow-ups)', () => {
+  it.each(['jobs-noreply@linkedin.com', 'no-reply@indeed.com'])(
+    'a job-board sender (%s) with no company in the content -> no application; approval queued',
+    (fromEmail) => {
+      const db = createTestDb();
+      const userId = seedTestUser(db);
+      const emailId = seedInboundEmail(db, {
+        fromEmail,
+        subject: 'Your application was sent',
+        classification: 'Application Confirmation',
+        classificationConfidence: 95,
+        companyName: null,
+        positionTitle: null,
+      });
+
+      applySafeAutomationRules(db, userId, emailId);
+
+      expect(appsFor(db, userId)).toHaveLength(0);
+      const approvals = db
+        .select()
+        .from(emailAutomationPendingApprovals)
+        .where(eq(emailAutomationPendingApprovals.inboundEmailId, emailId))
+        .all();
+      expect(approvals.map((a) => a.approvalType)).toContain('create_application_suggestion');
+    },
+  );
+
+  function seedGlobexConfirmation(db: TestDb) {
+    return seedInboundEmail(db, {
+      fromEmail: 'no-reply@ashbyhq.com',
+      subject: 'Fwd: Thank you for applying to Globex!',
+      classification: 'Application Confirmation',
+      classificationConfidence: 95,
+      companyName: null,
+      positionTitle: null,
+      receivedAt: '2026-12-08T17:52:00.000Z',
+    });
+  }
+
+  it('an approval already pending for the email is closed when the application is created', () => {
+    const db = createTestDb();
+    const userId = seedTestUser(db);
+    const emailId = seedGlobexConfirmation(db);
+    const ts = nowIso();
+    db.insert(emailAutomationPendingApprovals)
+      .values({
+        id: 'stale-approval',
+        userId,
+        inboundEmailId: emailId,
+        approvalType: 'create_application_suggestion',
+        applicationId: null,
+        proposedStatus: 'applied',
+        currentStatus: null,
+        confidence: 95,
+        reason: 'insufficient_company_role_extraction',
+        status: 'pending',
+        createdAt: ts,
+      })
+      .run();
+
+    applySafeAutomationRules(db, userId, emailId);
+
+    expect(appsFor(db, userId)).toHaveLength(1);
+    const stale = db
+      .select()
+      .from(emailAutomationPendingApprovals)
+      .where(eq(emailAutomationPendingApprovals.id, 'stale-approval'))
+      .all()[0];
+    expect(stale.status).toBe('approved');
+    expect(stale.resolvedAt).toBeTruthy();
+  });
+
+  it('reanalysis of the same company-only confirmation does not add a second application', () => {
+    const db = createTestDb();
+    const userId = seedTestUser(db);
+    const emailId = seedGlobexConfirmation(db);
+
+    applySafeAutomationRules(db, userId, emailId);
+    applySafeAutomationRules(db, userId, emailId);
+
+    const apps = appsFor(db, userId);
+    expect(apps).toHaveLength(1);
+    expect(apps[0].roleTitle).toBe('Unknown role');
   });
 });
