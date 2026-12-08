@@ -1,6 +1,6 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
-import { inboundEmails } from '../db/schema.js';
+import { emailAutomationPendingApprovals, inboundEmails } from '../db/schema.js';
 import {
   analyzeEmailAutomation,
   createApplicationFromEmail,
@@ -19,7 +19,11 @@ import {
   hasIdentifiedCompanyAndRole,
   isNoReplyOrApplicationConfirmation,
 } from './emailAutomationMessages.js';
-import { isInterviewConfirmationText } from './emailContentExtraction.js';
+import {
+  inferEmployerFromSenderEmail,
+  isInterviewConfirmationText,
+  resolveEmployerCompany,
+} from './emailContentExtraction.js';
 import { pipelineStatusLabel } from './emailPipelineAutomation.js';
 import { formatAutomationActionMessage } from './automationOutcomeMessages.js';
 import type { ProcessingTimelineBuilder } from './processingTimeline.js';
@@ -39,6 +43,62 @@ function creationSkipReason(row: typeof inboundEmails.$inferSelect): string {
   return companyKnown
     ? 'Skipped application creation: role not identified'
     : 'Skipped application creation: company not identified';
+}
+
+// Job boards and platforms that send application confirmations on an
+// employer's behalf. Their own name (or the sender-domain guess classification
+// stored in companyName, e.g. "Linkedin", "Match" from match.indeed.com) is not
+// the employer.
+const JOB_BOARD_DOMAINS = [
+  'linkedin.com',
+  'indeed.com',
+  'ziprecruiter.com',
+  'glassdoor.com',
+  'dice.com',
+  'wellfound.com',
+  'monster.com',
+  'careerbuilder.com',
+  'simplyhired.com',
+  'builtin.com',
+  'jobvite.com',
+];
+const JOB_BOARD_NAMES = JOB_BOARD_DOMAINS.map((d) => d.split('.')[0]);
+
+function squash(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function isJobBoardSender(email: string | null | undefined): boolean {
+  const domain = email?.split('@')[1]?.toLowerCase() ?? '';
+  return JOB_BOARD_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`));
+}
+
+function isJobBoardName(value: string | null | undefined): boolean {
+  if (!value) return false;
+  const name = squash(value);
+  return JOB_BOARD_NAMES.some((board) => name.startsWith(board));
+}
+
+// Whether a role-less confirmation names a real employer. Checks the same
+// company createApplicationFromEmail will save, so the gate and the record
+// can't disagree. A job board's own name (or a guess from its sender domain,
+// e.g. "Match" from match.indeed.com) is not the employer.
+function hasEmployerForCompanyOnly(row: typeof inboundEmails.$inferSelect): boolean {
+  const sender = row.originalSenderEmail ?? row.fromEmail;
+  const input = {
+    companyName: row.companyName,
+    originalCompany: row.originalCompany,
+    subject: row.originalSubject ?? row.subject,
+    senderEmail: sender,
+  };
+  if (!hasIdentifiedCompany(input)) return false;
+  const company = resolveEmployerCompany(input);
+  if (!company || isJobBoardName(company)) return false;
+  if (isJobBoardSender(sender)) {
+    const senderGuess = inferEmployerFromSenderEmail(sender);
+    if (senderGuess && squash(company) === squash(senderGuess)) return false;
+  }
+  return true;
 }
 
 function isLinkedInApplicationConfirmation(
@@ -221,19 +281,42 @@ export function applySafeAutomationRules(
         });
       }
     } else if (!analysis.duplicateApplicationId) {
-      if (
-        hasIdentifiedCompanyAndRole({
-          companyName: row.companyName,
-          originalCompany: row.originalCompany,
-          positionTitle: row.positionTitle,
-          subject: row.originalSubject ?? row.subject,
-          senderEmail: row.originalSenderEmail ?? row.fromEmail,
-        })
-      ) {
-        const createResult = createApplicationFromEmail(db, userId, emailId);
+      // A high-confidence confirmation is proof of an application, so it counts
+      // the day it arrives even when only the company is named ("Thank you for
+      // applying to Acme!"): create it as "Unknown role" rather than parking it
+      // in approvals, where it didn't count toward the day's goal. Only a
+      // confirmation with no identifiable company still needs a person.
+      // Without a role, a job board's own name doesn't count as the
+      // employer (see hasEmployerForCompanyOnly).
+      const subject = row.originalSubject ?? row.subject;
+      const companyAndRole = hasIdentifiedCompanyAndRole({
+        companyName: row.companyName,
+        originalCompany: row.originalCompany,
+        positionTitle: row.positionTitle,
+        subject,
+        senderEmail: row.originalSenderEmail ?? row.fromEmail,
+      });
+      if (companyAndRole || hasEmployerForCompanyOnly(row)) {
+        const createResult = createApplicationFromEmail(db, userId, emailId, {
+          allowMissingRole: true,
+        });
         if (createResult) {
           results.push(createResult);
           if (createResult.success && createResult.changes.applicationId) {
+            // An approval queued for this email before (e.g. by an earlier
+            // run) is now done; left pending, approving it would add a second
+            // application.
+            db.update(emailAutomationPendingApprovals)
+              .set({ status: 'approved', resolvedAt: new Date().toISOString() })
+              .where(
+                and(
+                  eq(emailAutomationPendingApprovals.inboundEmailId, emailId),
+                  eq(emailAutomationPendingApprovals.userId, userId),
+                  eq(emailAutomationPendingApprovals.approvalType, 'create_application_suggestion'),
+                  eq(emailAutomationPendingApprovals.status, 'pending'),
+                ),
+              )
+              .run();
             const pipelineResult = updatePipelineFromEmail(db, userId, emailId, {
               applicationId: String(createResult.changes.applicationId),
               status: 'applied',
