@@ -297,6 +297,10 @@ describe('company-only creation guards (review follow-ups)', () => {
     ['jobs-noreply@linkedin.com', 'LinkedIn Jobs'],
     ['no-reply@indeed.com', 'Indeed Apply'],
     ['jobs@match.indeed.com', 'Match'],
+    // A board on an unlisted domain still resolves to a board name.
+    ['alerts@indeedemail.com', null],
+    // Gate and saved record agree: a board name wins resolution, so no app.
+    ['careers@globex.example', 'LinkedIn'],
   ])(
     'a job-board sender (%s, companyName %s) with no company in the content -> no application; approval queued',
     (fromEmail, companyName) => {

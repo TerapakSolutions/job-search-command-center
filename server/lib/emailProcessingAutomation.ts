@@ -19,7 +19,11 @@ import {
   hasIdentifiedCompanyAndRole,
   isNoReplyOrApplicationConfirmation,
 } from './emailAutomationMessages.js';
-import { isInterviewConfirmationText } from './emailContentExtraction.js';
+import {
+  inferEmployerFromSenderEmail,
+  isInterviewConfirmationText,
+  resolveEmployerCompany,
+} from './emailContentExtraction.js';
 import { pipelineStatusLabel } from './emailPipelineAutomation.js';
 import { formatAutomationActionMessage } from './automationOutcomeMessages.js';
 import type { ProcessingTimelineBuilder } from './processingTimeline.js';
@@ -52,7 +56,6 @@ const JOB_BOARD_DOMAINS = [
   'glassdoor.com',
   'dice.com',
   'wellfound.com',
-  'angel.co',
   'monster.com',
   'careerbuilder.com',
   'simplyhired.com',
@@ -76,22 +79,26 @@ function isJobBoardName(value: string | null | undefined): boolean {
   return JOB_BOARD_NAMES.some((board) => name.startsWith(board));
 }
 
-// Whether a role-less confirmation names a real employer. From a job board,
-// only the subject counts (companyName may hold the board's own name); from
-// anyone else, the usual resolution applies, minus job-board names.
+// Whether a role-less confirmation names a real employer. Checks the same
+// company createApplicationFromEmail will save, so the gate and the record
+// can't disagree. A job board's own name (or a guess from its sender domain,
+// e.g. "Match" from match.indeed.com) is not the employer.
 function hasEmployerForCompanyOnly(row: typeof inboundEmails.$inferSelect): boolean {
   const sender = row.originalSenderEmail ?? row.fromEmail;
-  const subject = row.originalSubject ?? row.subject;
-  if (isJobBoardSender(sender)) {
-    return hasIdentifiedCompany({ companyName: null, originalCompany: null, subject, senderEmail: null });
-  }
-  const usable = (value: string | null | undefined) => (isJobBoardName(value) ? null : value);
-  return hasIdentifiedCompany({
-    companyName: usable(row.companyName),
-    originalCompany: usable(row.originalCompany),
-    subject,
+  const input = {
+    companyName: row.companyName,
+    originalCompany: row.originalCompany,
+    subject: row.originalSubject ?? row.subject,
     senderEmail: sender,
-  });
+  };
+  if (!hasIdentifiedCompany(input)) return false;
+  const company = resolveEmployerCompany(input);
+  if (!company || isJobBoardName(company)) return false;
+  if (isJobBoardSender(sender)) {
+    const senderGuess = inferEmployerFromSenderEmail(sender);
+    if (senderGuess && squash(company) === squash(senderGuess)) return false;
+  }
+  return true;
 }
 
 function isLinkedInApplicationConfirmation(
