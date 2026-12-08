@@ -293,6 +293,10 @@ describe('company-only creation guards (review follow-ups)', () => {
     // Classification stores the sender-domain guess in companyName.
     ['jobs-noreply@linkedin.com', 'Linkedin'],
     ['no-reply@indeed.com', 'Indeed'],
+    // Free-form extraction can add a suffix to the platform name.
+    ['jobs-noreply@linkedin.com', 'LinkedIn Jobs'],
+    ['no-reply@indeed.com', 'Indeed Apply'],
+    ['jobs@match.indeed.com', 'Match'],
   ])(
     'a job-board sender (%s, companyName %s) with no company in the content -> no application; approval queued',
     (fromEmail, companyName) => {
@@ -336,6 +340,42 @@ describe('company-only creation guards (review follow-ups)', () => {
     const apps = appsFor(db, userId);
     expect(apps).toHaveLength(1);
     expect(apps[0].roleTitle).toBe('Unknown role');
+  });
+
+  it('a job board naming the employer in the subject -> "Unknown role" application for the employer', () => {
+    const db = createTestDb();
+    const userId = seedTestUser(db);
+    const emailId = seedInboundEmail(db, {
+      fromEmail: 'jobs-noreply@linkedin.com',
+      subject: 'Thank you for applying to Globex!',
+      classification: 'Application Confirmation',
+      classificationConfidence: 95,
+      companyName: 'Linkedin',
+      positionTitle: null,
+    });
+
+    applySafeAutomationRules(db, userId, emailId);
+
+    const apps = appsFor(db, userId);
+    expect(apps).toHaveLength(1);
+    expect(apps[0].company).toBe('Globex');
+  });
+
+  it('an employer emailing from its own domain with a generic subject -> "Unknown role" application', () => {
+    const db = createTestDb();
+    const userId = seedTestUser(db);
+    const emailId = seedInboundEmail(db, {
+      fromEmail: 'careers@globex.example',
+      subject: 'Thank you for your application',
+      classification: 'Application Confirmation',
+      classificationConfidence: 95,
+      companyName: 'Globex',
+      positionTitle: null,
+    });
+
+    applySafeAutomationRules(db, userId, emailId);
+
+    expect(appsFor(db, userId)).toHaveLength(1);
   });
 
   function seedGlobexConfirmation(db: TestDb) {

@@ -19,11 +19,7 @@ import {
   hasIdentifiedCompanyAndRole,
   isNoReplyOrApplicationConfirmation,
 } from './emailAutomationMessages.js';
-import {
-  extractEmployerFromAtsSender,
-  inferEmployerFromSenderEmail,
-  isInterviewConfirmationText,
-} from './emailContentExtraction.js';
+import { isInterviewConfirmationText } from './emailContentExtraction.js';
 import { pipelineStatusLabel } from './emailPipelineAutomation.js';
 import { formatAutomationActionMessage } from './automationOutcomeMessages.js';
 import type { ProcessingTimelineBuilder } from './processingTimeline.js';
@@ -45,22 +41,56 @@ function creationSkipReason(row: typeof inboundEmails.$inferSelect): string {
     : 'Skipped application creation: company not identified';
 }
 
-// Whether the employer is named by the email itself, or by an ATS tenant
-// sender ({tenant}@myworkday.com), rather than only by the sender's domain.
-// Classification stores the domain guess in companyName, so a job board
-// (jobs-noreply@linkedin.com) arrives as companyName "Linkedin"; that isn't
-// an employer.
-function hasCompanyFromContent(row: typeof inboundEmails.$inferSelect): boolean {
+// Job boards and platforms that send application confirmations on an
+// employer's behalf. Their own name (or the sender-domain guess classification
+// stored in companyName, e.g. "Linkedin", "Match" from match.indeed.com) is not
+// the employer.
+const JOB_BOARD_DOMAINS = [
+  'linkedin.com',
+  'indeed.com',
+  'ziprecruiter.com',
+  'glassdoor.com',
+  'dice.com',
+  'wellfound.com',
+  'angel.co',
+  'monster.com',
+  'careerbuilder.com',
+  'simplyhired.com',
+  'builtin.com',
+  'jobvite.com',
+];
+const JOB_BOARD_NAMES = JOB_BOARD_DOMAINS.map((d) => d.split('.')[0]);
+
+function squash(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function isJobBoardSender(email: string | null | undefined): boolean {
+  const domain = email?.split('@')[1]?.toLowerCase() ?? '';
+  return JOB_BOARD_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`));
+}
+
+function isJobBoardName(value: string | null | undefined): boolean {
+  if (!value) return false;
+  const name = squash(value);
+  return JOB_BOARD_NAMES.some((board) => name.startsWith(board));
+}
+
+// Whether a role-less confirmation names a real employer. From a job board,
+// only the subject counts (companyName may hold the board's own name); from
+// anyone else, the usual resolution applies, minus job-board names.
+function hasEmployerForCompanyOnly(row: typeof inboundEmails.$inferSelect): boolean {
   const sender = row.originalSenderEmail ?? row.fromEmail;
-  if (extractEmployerFromAtsSender(sender)) return true;
-  const inferred = inferEmployerFromSenderEmail(sender)?.trim().toLowerCase();
-  const fromSender = (value: string | null | undefined) =>
-    !!inferred && value?.trim().toLowerCase() === inferred;
+  const subject = row.originalSubject ?? row.subject;
+  if (isJobBoardSender(sender)) {
+    return hasIdentifiedCompany({ companyName: null, originalCompany: null, subject, senderEmail: null });
+  }
+  const usable = (value: string | null | undefined) => (isJobBoardName(value) ? null : value);
   return hasIdentifiedCompany({
-    companyName: fromSender(row.companyName) ? null : row.companyName,
-    originalCompany: fromSender(row.originalCompany) ? null : row.originalCompany,
-    subject: row.originalSubject ?? row.subject,
-    senderEmail: null,
+    companyName: usable(row.companyName),
+    originalCompany: usable(row.originalCompany),
+    subject,
+    senderEmail: sender,
   });
 }
 
@@ -249,8 +279,8 @@ export function applySafeAutomationRules(
       // applying to Acme!"): create it as "Unknown role" rather than parking it
       // in approvals, where it didn't count toward the day's goal. Only a
       // confirmation with no identifiable company still needs a person.
-      // Without a role, the company must come from the email's content, not
-      // the sender's domain (see hasCompanyFromContent).
+      // Without a role, a job board's own name doesn't count as the
+      // employer (see hasEmployerForCompanyOnly).
       const subject = row.originalSubject ?? row.subject;
       const companyAndRole = hasIdentifiedCompanyAndRole({
         companyName: row.companyName,
@@ -259,7 +289,7 @@ export function applySafeAutomationRules(
         subject,
         senderEmail: row.originalSenderEmail ?? row.fromEmail,
       });
-      if (companyAndRole || hasCompanyFromContent(row)) {
+      if (companyAndRole || hasEmployerForCompanyOnly(row)) {
         const createResult = createApplicationFromEmail(db, userId, emailId, {
           allowMissingRole: true,
         });
