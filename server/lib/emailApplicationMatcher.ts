@@ -423,7 +423,7 @@ export function findDuplicateApplication(
       emailRoleUnknown &&
       options.confirmationDate &&
       app.dateApplied &&
-      app.dateApplied !== options.confirmationDate
+      app.dateApplied.slice(0, 10) !== options.confirmationDate
     ) {
       continue;
     }
