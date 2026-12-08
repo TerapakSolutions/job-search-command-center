@@ -440,3 +440,64 @@ describe('company-only creation guards (review follow-ups)', () => {
     expect(apps[0].roleTitle).toBe('Unknown role');
   });
 });
+
+describe('role-less confirmations from one employer on different days', () => {
+  function seedConfirmation(db: TestDb, receivedAt: string) {
+    return seedInboundEmail(db, {
+      fromEmail: 'no-reply@us.greenhouse-mail.io',
+      subject: 'Fw: Thank you for your application to Globex',
+      classification: 'Application Confirmation',
+      classificationConfidence: 95,
+      companyName: 'Globex',
+      positionTitle: null,
+      receivedAt,
+    });
+  }
+
+  it('an earlier "Unknown role" application at the company -> a new application for the new day', () => {
+    const db = createTestDb();
+    const userId = seedTestUser(db);
+    seedApplication(db, userId, {
+      id: 'app-earlier',
+      company: 'Globex',
+      roleTitle: 'Unknown role',
+      status: 'applied',
+      dateApplied: '2026-11-27',
+    });
+
+    applySafeAutomationRules(db, userId, seedConfirmation(db, '2026-12-08T18:35:00.000Z'));
+
+    const apps = appsFor(db, userId);
+    expect(apps).toHaveLength(2);
+    expect(apps.find((a) => a.id === 'app-earlier')!.dateApplied).toBe('2026-11-27');
+    const created = apps.find((a) => a.id !== 'app-earlier')!;
+    expect(created.roleTitle).toBe('Unknown role');
+    expect(created.dateApplied).toBe('2026-12-08');
+  });
+
+  it('an earlier application with a named role at the company -> also a new application', () => {
+    const db = createTestDb();
+    const userId = seedTestUser(db);
+    seedApplication(db, userId, {
+      id: 'app-earlier',
+      company: 'Globex',
+      roleTitle: 'Engineering Manager, Widgets',
+      status: 'applied',
+      dateApplied: '2026-12-01',
+    });
+
+    applySafeAutomationRules(db, userId, seedConfirmation(db, '2026-12-08T18:35:00.000Z'));
+
+    expect(appsFor(db, userId)).toHaveLength(2);
+  });
+
+  it('the same confirmation forwarded twice the same day -> one application', () => {
+    const db = createTestDb();
+    const userId = seedTestUser(db);
+
+    applySafeAutomationRules(db, userId, seedConfirmation(db, '2026-12-08T18:35:00.000Z'));
+    applySafeAutomationRules(db, userId, seedConfirmation(db, '2026-12-08T21:10:00.000Z'));
+
+    expect(appsFor(db, userId)).toHaveLength(1);
+  });
+});
