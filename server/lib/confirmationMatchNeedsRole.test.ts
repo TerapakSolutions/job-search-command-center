@@ -287,9 +287,15 @@ describe('a company-only confirmation counts the day it arrives', () => {
 });
 
 describe('company-only creation guards (review follow-ups)', () => {
-  it.each(['jobs-noreply@linkedin.com', 'no-reply@indeed.com'])(
-    'a job-board sender (%s) with no company in the content -> no application; approval queued',
-    (fromEmail) => {
+  it.each([
+    ['jobs-noreply@linkedin.com', null],
+    ['no-reply@indeed.com', null],
+    // Classification stores the sender-domain guess in companyName.
+    ['jobs-noreply@linkedin.com', 'Linkedin'],
+    ['no-reply@indeed.com', 'Indeed'],
+  ])(
+    'a job-board sender (%s, companyName %s) with no company in the content -> no application; approval queued',
+    (fromEmail, companyName) => {
       const db = createTestDb();
       const userId = seedTestUser(db);
       const emailId = seedInboundEmail(db, {
@@ -297,7 +303,7 @@ describe('company-only creation guards (review follow-ups)', () => {
         subject: 'Your application was sent',
         classification: 'Application Confirmation',
         classificationConfidence: 95,
-        companyName: null,
+        companyName,
         positionTitle: null,
       });
 
@@ -312,6 +318,25 @@ describe('company-only creation guards (review follow-ups)', () => {
       expect(approvals.map((a) => a.approvalType)).toContain('create_application_suggestion');
     },
   );
+
+  it('a Workday tenant sender with no role -> "Unknown role" application for the tenant', () => {
+    const db = createTestDb();
+    const userId = seedTestUser(db);
+    const emailId = seedInboundEmail(db, {
+      fromEmail: 'globex@myworkday.com',
+      subject: 'Thank you for your application',
+      classification: 'Application Confirmation',
+      classificationConfidence: 95,
+      companyName: null,
+      positionTitle: null,
+    });
+
+    applySafeAutomationRules(db, userId, emailId);
+
+    const apps = appsFor(db, userId);
+    expect(apps).toHaveLength(1);
+    expect(apps[0].roleTitle).toBe('Unknown role');
+  });
 
   function seedGlobexConfirmation(db: TestDb) {
     return seedInboundEmail(db, {
