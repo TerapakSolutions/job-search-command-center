@@ -271,6 +271,131 @@ describe('extractRoleFromApplicationBody', () => {
     ).toBeNull();
   });
 
+  // Shapes of real confirmations the rule fallback left as "Unknown role"
+  // when the LLM call timed out (names replaced).
+  it('reads "apply for the {Role} role here at {Company}"', () => {
+    expect(
+      extractRoleFromApplicationBody(
+        'Hi Alex,\n\nThank you for taking the time to apply for the Director, Widget Engineering role here at Globex! Our Talent team will review your application and reach out directly if there\u2019s a fit for this role.',
+      ),
+    ).toBe('Director, Widget Engineering');
+  });
+
+  it('reads "apply for the {Role} position"', () => {
+    expect(
+      extractRoleFromApplicationBody(
+        'Thank you so much for taking the time to apply for the Senior Engineering Manager position! We will reach out if your experience is a strong match for this role.',
+      ),
+    ).toBe('Senior Engineering Manager');
+  });
+
+  it('reads "interest in the {Role} position"', () => {
+    expect(
+      extractRoleFromApplicationBody(
+        'Alex, Thank you for your interest in the Senior Manager, Software Engineering position at Globex. If your qualifications align with the requirements of the role, we may be contacting you.',
+      ),
+    ).toBe('Senior Manager, Software Engineering');
+  });
+
+  it('reads "application for the position of {Role}"', () => {
+    expect(
+      extractRoleFromApplicationBody(
+        'Dear Alex, Thank you for submitting your application for the position of Head of Widget Engineering (Remote). We will be in touch.',
+      ),
+    ).toBe('Head of Widget Engineering (Remote)');
+  });
+
+  it('keeps titles that contain "Application" or an abbreviation', () => {
+    expect(
+      extractRoleFromApplicationBody(
+        'Thank you for applying for the Sr. Application Security Engineer role at Globex.',
+      ),
+    ).toBe('Sr. Application Security Engineer');
+    expect(
+      extractRoleFromApplicationBody(
+        'Thanks for taking the time to apply for the Assoc. Director, Engineering role.',
+      ),
+    ).toBe('Assoc. Director, Engineering');
+  });
+
+  it('ends "position of {Role}" at a line break or an unfinished sentence', () => {
+    expect(
+      extractRoleFromApplicationBody(
+        'Thank you for your application for the position of Data Scientist\n\nOur recruiting team will review it.',
+      ),
+    ).toBe('Data Scientist');
+    expect(
+      extractRoleFromApplicationBody(
+        'Your application for the position of Product Designer\nBest regards,\nThe Globex Team',
+      ),
+    ).toBe('Product Designer');
+    // No way to tell where the title ends: no title is safer than a wrong one.
+    expect(
+      extractRoleFromApplicationBody(
+        'Your application for the position of Software Engineer I We will be in touch',
+      ),
+    ).toBeNull();
+  });
+
+  it('leaves a requisition ID out of the title', () => {
+    expect(
+      extractRoleFromApplicationBody(
+        'Thank you for your interest in the Sr. Manager, Engineering (ID: 20261616) position.',
+      ),
+    ).toBeNull();
+    expect(
+      extractRoleFromApplicationBody(
+        'Thank you for your application for the position of Sr. Manager, Engineering (ID: 20261616).',
+      ),
+    ).toBe('Sr. Manager, Engineering');
+  });
+
+  it('stops "position of {Role}" at the end of the title', () => {
+    expect(
+      extractRoleFromApplicationBody(
+        'Your application for the position of Engineer at Globex has been received',
+      ),
+    ).toBe('Engineer');
+    expect(
+      extractRoleFromApplicationBody(
+        'Thank you for your application for the position of Sr. Engineer. Next steps will follow.',
+      ),
+    ).toBe('Sr. Engineer');
+  });
+
+  it('returns null for confirmations that mention a role without naming it', () => {
+    for (const body of [
+      "We're excited that you've chosen to apply for a role with us!",
+      'Thank you for submitting your application for a position at Globex.',
+      'If your application is a match for our needs for this position (or others), we will be in touch.',
+      'If your application seems like a good fit for the position, we will contact you soon.',
+      'Thank you for your interest in the position. We will review your application for the role shortly.',
+    ]) {
+      expect(extractRoleFromApplicationBody(body)).toBeNull();
+    }
+  });
+
+  // This reader also runs on rejections and recruiter mail: an ordinary
+  // sentence must never be saved as a job title.
+  it('returns null for ordinary sentences that are not a title', () => {
+    for (const body of [
+      'If you are interested in the opportunity, I would love to tell you more about the role.',
+      'Thanks for your interest in the company and the open position.',
+      'We appreciate your interest in the exciting role at Globex.',
+      'Please feel free to apply for the right role in the future.',
+      'We encourage you to apply for the next position that matches your skills.',
+      'Thank you for your interest in the Globex Careers site and the Senior Designer role.',
+      'Thank you for your interest in the job. We will be in touch about the role.',
+      'Thank you for your interest in the Company. We will review your fit for the role.',
+      'You are welcome to apply for the same role again next year.',
+      'Thank you for applying for the Globex position. Unfortunately we have moved on.',
+      'We appreciate your interest in the Remote role.',
+      'Thank you for your interest in the Globex Engineering Team and the Senior Designer role.',
+    ]) {
+      expect(extractRoleFromApplicationBody(body)).toBeNull();
+    }
+  });
+
   it('ignores an implausibly long capture', () => {
     expect(
       extractRoleFromApplicationBody(
