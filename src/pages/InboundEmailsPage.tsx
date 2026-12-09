@@ -276,6 +276,8 @@ export default function InboundEmailsPage() {
       const result = await reanalyzeInboundEmail(detail.id);
       setDetail(result.email);
       syncEmailInList(result.email);
+      // Processing can create an application: keep the dropdown's list current.
+      void refreshStoreData();
       await loadAutomation(detail.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to re-analyze email');
@@ -292,6 +294,8 @@ export default function InboundEmailsPage() {
       const result = await retryInboundEmailProcessing(detail.id);
       setDetail(result.email);
       syncEmailInList(result.email);
+      // Processing can create an application: keep the dropdown's list current.
+      void refreshStoreData();
       await loadAutomation(detail.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to retry processing');
@@ -322,6 +326,9 @@ export default function InboundEmailsPage() {
         : result.message,
     );
     void loadAutomation(detail!.id);
+    // The action may have created an application or a contact: reload the
+    // store so the "Linked application" dropdown lists it without a reload.
+    void refreshStoreData();
   };
 
   const handleRunAutomation = async () => {
@@ -335,6 +342,7 @@ export default function InboundEmailsPage() {
       setAutomation(result.analysis);
       const messages = result.results.map((r) => r.message).join(' · ');
       setActionMessage(messages || 'Automation completed');
+      void refreshStoreData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Automation failed');
     } finally {
@@ -439,6 +447,8 @@ export default function InboundEmailsPage() {
           ? await approvePendingAutomation(approvalId)
           : await rejectPendingAutomation(approvalId);
       setActionMessage(result.message);
+      // An approved suggestion can create an application.
+      void refreshStoreData();
       const refreshed = await fetchInboundEmailById(detail.id);
       setDetail(refreshed);
       syncEmailInList(refreshed);
