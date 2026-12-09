@@ -418,9 +418,11 @@ export function findDuplicateApplication(
     // another application at the same company by role, so use the day: the
     // same day is a re-forward of the same confirmation; a different day is
     // a new application (two role-less confirmations from one employer).
+    // The same holds when the application's own role is unknown: a
+    // confirmation naming its role on a later day is another application.
     if (
       newApplication &&
-      emailRoleUnknown &&
+      (emailRoleUnknown || isUnknownRole(app.roleTitle)) &&
       options.confirmationDate &&
       app.dateApplied &&
       app.dateApplied.slice(0, 10) !== options.confirmationDate

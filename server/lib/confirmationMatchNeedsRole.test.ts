@@ -501,3 +501,54 @@ describe('role-less confirmations from one employer on different days', () => {
     expect(appsFor(db, userId)).toHaveLength(1);
   });
 });
+
+describe('a confirmation that names its role, after an "Unknown role" application on an earlier day', () => {
+  function seedNamedConfirmation(db: TestDb, receivedAt: string) {
+    return seedInboundEmail(db, {
+      fromEmail: 'no-reply@globex.example',
+      subject: 'Fw: Thank you for applying to Globex!',
+      classification: 'Application Confirmation',
+      classificationConfidence: 95,
+      companyName: 'Globex',
+      positionTitle: 'Principal Gadget Engineer, Widgets Platform',
+      receivedAt,
+    });
+  }
+
+  it('a different day -> a new application with the named role; the earlier one is untouched', () => {
+    const db = createTestDb();
+    const userId = seedTestUser(db);
+    seedApplication(db, userId, {
+      id: 'app-earlier',
+      company: 'Globex',
+      roleTitle: 'Unknown role',
+      status: 'applied',
+      dateApplied: '2026-12-08',
+    });
+
+    applySafeAutomationRules(db, userId, seedNamedConfirmation(db, '2026-12-09T18:44:30.000Z'));
+
+    const apps = appsFor(db, userId);
+    expect(apps).toHaveLength(2);
+    expect(apps.find((a) => a.id === 'app-earlier')!.dateApplied).toBe('2026-12-08');
+    const created = apps.find((a) => a.id !== 'app-earlier')!;
+    expect(created.roleTitle).toBe('Principal Gadget Engineer, Widgets Platform');
+    expect(created.dateApplied).toBe('2026-12-09');
+  });
+
+  it('the same day -> still the same application, no second one', () => {
+    const db = createTestDb();
+    const userId = seedTestUser(db);
+    seedApplication(db, userId, {
+      id: 'app-earlier',
+      company: 'Globex',
+      roleTitle: 'Unknown role',
+      status: 'applied',
+      dateApplied: '2026-12-09',
+    });
+
+    applySafeAutomationRules(db, userId, seedNamedConfirmation(db, '2026-12-09T18:44:30.000Z'));
+
+    expect(appsFor(db, userId)).toHaveLength(1);
+  });
+});
