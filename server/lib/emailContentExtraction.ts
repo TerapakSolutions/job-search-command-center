@@ -183,13 +183,42 @@ export function extractRoleFromInterviewSubject(subject: string): string | null 
 
 // Role from a confirmation BODY when the subject names none, e.g. Ashby's
 // "We've received your application for the {Role} role at {Company}!".
+// The first phrase is matched as before. The other phrasings ("apply for the
+// {Role} role here at {Company}", "interest in the {Role} position",
+// "application for the position of {Role}") also open ordinary sentences
+// ("apply for the right role in the future"), and this reader runs on
+// rejections and recruiter mail too, so there the capture must be shaped like
+// a title: capitalised words, joined only by commas and small connectors. A
+// parenthetical is part of it ("(Remote)") unless it holds a requisition ID.
+const TITLE_ABBREVIATION = '(?:Sr|Jr|Assoc|Asst|Mgr|Dir|Eng|Engr|Dept|Mgmt|Exec)\\.';
+const TITLE_WORD = `(?:${TITLE_ABBREVIATION}|[A-Z0-9][\\w&+#'’/-]*|\\([^)\\n\\d]{1,30}\\))`;
+const TITLE_CONNECTOR = '(?:of|and|for|in|to|&|-|–|—|/|\\|)';
+// Words of a title sit on one line: a line break ends it, so the next line's
+// first word ("Best regards") is never pulled in.
+const TITLE_NEXT_WORD = `(?:,?[ \\t]+(?:${TITLE_CONNECTOR}[ \\t]+)*${TITLE_WORD})`;
+const TITLE = `${TITLE_WORD}${TITLE_NEXT_WORD}*`;
+// One capitalised word before "role" is as often a company or a work type
+// ("the Globex position", "the Remote role") as a title: ask for two.
+const TITLE_OF_TWO_WORDS = `${TITLE_WORD}${TITLE_NEXT_WORD}+`;
+// "position of {Role}" has no closing "role" word, so the title must be
+// followed by punctuation, a line end or a word that cannot continue it.
+const AFTER_TITLE = '(?=[ \\t]*(?:[.,;:!?(\\n]|$)|[ \\t]+(?:at|with|here|has|have|was|is|and)\\b)';
+const APPLICATION_BODY_ROLE_PATTERNS = [
+  /\byour application for the\s+(.+?)\s+(?:role|position)\b/i,
+  new RegExp(
+    `\\b(?:(?:[Yy]our application|[Aa]ppl(?:y|ying|ied))\\s+for|[Ii]nterest(?:ed)?\\s+in)\\s+the\\s+(${TITLE_OF_TWO_WORDS})\\s+(?:role|position)\\b`,
+  ),
+  new RegExp(
+    `\\b[Aa]pplication\\s+for\\s+the\\s+(?:role|position)\\s+of\\s+(${TITLE})${AFTER_TITLE}`,
+  ),
+];
+
 export function extractRoleFromApplicationBody(textBody: string): string | null {
-  const match = textBody.match(
-    /\byour application for the\s+(.+?)\s+(?:role|position)\b/i,
-  );
-  const role = match?.[1]?.trim();
-  if (!role || role.length > 80) return null;
-  return role;
+  for (const pattern of APPLICATION_BODY_ROLE_PATTERNS) {
+    const role = textBody.match(pattern)?.[1]?.trim();
+    if (role && role.length <= 80) return role;
+  }
+  return null;
 }
 
 // Role from acknowledgement-style subjects where the title sits after the
