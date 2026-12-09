@@ -44,6 +44,8 @@ jest.mock('../api/emailAutomationClient', () => ({
   }),
   runEmailAutomation: jest.fn(),
   createApplicationFromEmail: jest.fn(),
+  approvePendingAutomation: jest.fn(),
+  rejectPendingAutomation: jest.fn(),
   createContactFromEmail: jest.fn(),
   updatePipelineFromEmail: jest.fn(),
   draftReplyFromEmail: jest.fn(),
@@ -435,6 +437,132 @@ describe('InboundEmailsPage', () => {
 
     confirmSpy.mockRestore();
   });
+  // The "Linked application" dropdown lists the store's applications, so an
+  // application created from this page must reload the store or it is missing
+  // from the dropdown until the page is reloaded.
+  describe('reloads the application list after an action that can create one', () => {
+    const mockAnalysis = jest.mocked(emailAutomationClient.fetchEmailAutomationAnalysis);
+    const mockCreateApplication = jest.mocked(emailAutomationClient.createApplicationFromEmail);
+    const mockRunAutomation = jest.mocked(emailAutomationClient.runEmailAutomation);
+
+    async function openEmail() {
+      const base = await mockAnalysis.getMockImplementation()!('email-1');
+      const analysis = { ...base, canOfferApplicationCreation: true };
+      mockAnalysis.mockResolvedValue(analysis);
+      render(
+        <MemoryRouter>
+          <InboundEmailsPage />
+        </MemoryRouter>,
+      );
+      await userEvent.click(await screen.findByRole('button', { name: /recruiter@acme.com/i }));
+      return analysis;
+    }
+
+    it('"Create application" reloads it', async () => {
+      await openEmail();
+      mockCreateApplication.mockResolvedValue({
+        success: true,
+        actionType: 'create_application',
+        confidence: 95,
+        auditLogId: 'audit-create-1',
+        changes: { applicationId: 'app-new' },
+        message: 'Created application: Acme Corp / Engineer',
+      });
+
+      await userEvent.click(await screen.findByRole('button', { name: /Create application/i }));
+
+      expect(await screen.findByText(/Created application: Acme Corp/i)).toBeTruthy();
+      expect(mockRefreshData).toHaveBeenCalled();
+    });
+
+    it('"Re-analyze" reloads it', async () => {
+      await openEmail();
+
+      await userEvent.click(await screen.findByRole('button', { name: /Re-analyze/i }));
+
+      await waitFor(() => expect(mockReanalyzeInboundEmail).toHaveBeenCalledWith('email-1'));
+      await waitFor(() => expect(mockRefreshData).toHaveBeenCalled());
+    });
+
+    it('"Retry failed processing" reloads it', async () => {
+      const failedItem = {
+        ...sampleList.items[0],
+        processingStatus: 'failed' as const,
+        processingError: 'Classification failed',
+      };
+      mockFetchInboundEmails.mockResolvedValue({ ...sampleList, items: [failedItem] });
+      mockFetchInboundEmailById.mockResolvedValue({ ...failedItem, ...detailExtensions });
+      await openEmail();
+
+      await userEvent.click(
+        await screen.findByRole('button', { name: /Retry failed processing/i }),
+      );
+
+      await waitFor(() => expect(mockRetryInboundEmailProcessing).toHaveBeenCalledWith('email-1'));
+      await waitFor(() => expect(mockRefreshData).toHaveBeenCalled());
+    });
+
+    it('approving a pending suggestion reloads it', async () => {
+      const mockApprove = jest.mocked(emailAutomationClient.approvePendingAutomation);
+      mockApprove.mockResolvedValue({
+        success: true,
+        actionType: 'create_application',
+        confidence: 85,
+        auditLogId: 'audit-approve-1',
+        changes: { applicationId: 'app-new' },
+        message: 'Created application: Acme Corp / Unknown role',
+      });
+      mockFetchInboundEmailById.mockResolvedValue({
+        ...sampleList.items[0],
+        ...detailExtensions,
+        needsApproval: true,
+        pendingApprovals: [
+          {
+            id: 'approval-1',
+            approvalType: 'create_application_suggestion',
+            label: 'Create application',
+            aiConfidence: 85,
+            autoApprovalThreshold: 75,
+            reasonMessage: 'No existing application matches this email.',
+            stopReason: 'Role not identified',
+            suggestedAction: 'Identify the role, then create the application',
+            currentStatus: null,
+            proposedStatus: 'applied',
+            candidateMatches: [],
+          },
+        ],
+      } as unknown as Awaited<ReturnType<typeof inboundEmailsClient.fetchInboundEmailById>>);
+      await openEmail();
+
+      await userEvent.click(await screen.findByRole('button', { name: /^Approve$/i }));
+
+      await waitFor(() => expect(mockApprove).toHaveBeenCalledWith('approval-1'));
+      await waitFor(() => expect(mockRefreshData).toHaveBeenCalled());
+    });
+
+    it('"Run all" reloads it', async () => {
+      const analysis = await openEmail();
+      mockRunAutomation.mockResolvedValue({
+        analysis,
+        results: [
+          {
+            success: true,
+            actionType: 'create_application',
+            confidence: 95,
+            auditLogId: 'audit-run-1',
+            changes: { applicationId: 'app-new' },
+            message: 'Created application: Acme Corp / Engineer',
+          },
+        ],
+      } as Awaited<ReturnType<typeof emailAutomationClient.runEmailAutomation>>);
+
+      await userEvent.click(await screen.findByRole('button', { name: /Run all/i }));
+
+      expect(await screen.findByText(/Created application: Acme Corp/i)).toBeTruthy();
+      expect(mockRefreshData).toHaveBeenCalled();
+    });
+  });
+
   describe('Mark as sent (#131)', () => {
     const mockAnalysis = jest.mocked(emailAutomationClient.fetchEmailAutomationAnalysis);
     const mockDraft = jest.mocked(emailAutomationClient.draftReplyFromEmail);
