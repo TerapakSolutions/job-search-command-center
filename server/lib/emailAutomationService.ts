@@ -81,6 +81,14 @@ function localDateKey(iso: string): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+// The day an Application Confirmation was sent — the date its application
+// gets (createApplicationFromEmail) — so the duplicate check can compare days.
+function confirmationDateKey(row: typeof inboundEmails.$inferSelect): string | null {
+  return row.classification === 'Application Confirmation'
+    ? localDateKey(row.originalSentAt ?? row.receivedAt)
+    : null;
+}
+
 const CREATE_APPLICATION_CLASSIFICATIONS = new Set([
   'Recruiter Outreach',
   'Application Confirmation',
@@ -331,7 +339,7 @@ export function analyzeEmailAutomation(
     userId,
     effectiveCompany,
     effectiveRole,
-    { classification: row.classification },
+    { classification: row.classification, confirmationDate: confirmationDateKey(row) },
   );
 
   const isCreatableClassification =
@@ -496,7 +504,7 @@ export function createApplicationFromEmail(
     userId,
     row.companyName,
     row.positionTitle,
-    { classification: row.classification },
+    { classification: row.classification, confirmationDate: confirmationDateKey(row) },
   );
   if (duplicateId && !options.applicationId) {
     const dupRows = db

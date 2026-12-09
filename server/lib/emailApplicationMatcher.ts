@@ -391,9 +391,15 @@ export function findDuplicateApplication(
   userId: string,
   companyName: string | null,
   positionTitle: string | null,
-  options: { classification?: string | null } = {},
+  options: {
+    classification?: string | null;
+    /** Day the confirmation was sent (YYYY-MM-DD), for role-less confirmations. */
+    confirmationDate?: string | null;
+  } = {},
 ): string | null {
   if (!companyName) return null;
+  const newApplication = isNewApplicationClassification(options.classification);
+  const emailRoleUnknown = !positionTitle || isUnknownRole(positionTitle);
   const apps = db
     .select()
     .from(applications)
@@ -408,6 +414,19 @@ export function findDuplicateApplication(
     }
     const companyScore = companyMatchScore(companyName, app.company);
     if (companyScore < 20) continue;
+    // A confirmation that doesn't name the role can't be told apart from
+    // another application at the same company by role, so use the day: the
+    // same day is a re-forward of the same confirmation; a different day is
+    // a new application (two role-less confirmations from one employer).
+    if (
+      newApplication &&
+      emailRoleUnknown &&
+      options.confirmationDate &&
+      app.dateApplied &&
+      app.dateApplied.slice(0, 10) !== options.confirmationDate
+    ) {
+      continue;
+    }
     if (positionTitle && !isUnknownRole(positionTitle)) {
       const roleScore = roleMatchScore(positionTitle, app.roleTitle);
       if (roleScore >= 15) return app.id;
