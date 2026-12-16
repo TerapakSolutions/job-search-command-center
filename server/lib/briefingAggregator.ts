@@ -244,12 +244,11 @@ export function aggregateBriefingData(
         roleTitle: string;
         reason: string;
       }[] = [];
+      const appContacts = userContacts.filter((c) => c.applicationId === app.id);
       // A recruiter you followed up with (Today's "I followed up") is not chased
-      // again until they reply; the same rule as Today's "Ping recruiter".
-      const appContacts = userContacts.filter(
-        (c) =>
-          c.applicationId === app.id &&
-          !awaitingReplyAfterFollowUp({ followedUpAt: followedUpAt.get(c.id), lastReplyAt: c.lastReplyAt }),
+      // again until they reply, but the follow-up still restarts the role's clock.
+      const someoneToChase = appContacts.some(
+        (c) => !awaitingReplyAfterFollowUp({ followedUpAt: followedUpAt.get(c.id), lastReplyAt: c.lastReplyAt }),
       );
       const lastContactDates = appContacts
         .map((c) => parseDate(c.lastContactDate))
@@ -262,7 +261,7 @@ export function aggregateBriefingData(
       // Plain applications (applied, waiting) need no follow-up; only
       // recruiter conversations do (Steve, 2026-10-26).
 
-      if (app.status === 'recruiter_screen' && lastContact) {
+      if (app.status === 'recruiter_screen' && lastContact && someoneToChase) {
         const daysSince = daysBetween(lastContact, now);
         if (daysSince >= 3) {
           reasons.push({

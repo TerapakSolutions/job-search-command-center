@@ -2,6 +2,7 @@ import { computeReminders, followedUpContactDate } from './reminders';
 import { businessDaysBetween, parseDate } from './dates';
 import type { Application } from '../types/application';
 import type { Contact } from '../types/contact';
+import type { Interview } from '../types/interview';
 
 // Shapes from the 2026-11-24 "Ping recruiter" report; every identity invented.
 
@@ -114,6 +115,34 @@ describe('"I followed up" is cleared until a genuine reply', () => {
     const [r] = computeReminders([app()], [contact(followedUp), other], at('2026-12-15'));
     expect(r?.type).toBe('recruiter_no_reply');
     expect(r?.contactId).toBe('c-2');
+  });
+
+  it('a follow-up with one recruiter still restarts the role clock for the others', () => {
+    const a = contact({ lastContactDate: '2026-11-19', followedUpAt: '2026-11-19T19:08:00.000Z' });
+    const b = contact({ id: 'c-2', name: 'Omar Vance', email: 'omar.vance@vendor-b.example', lastContactDate: '2026-11-10' });
+    expect(types('2026-11-20', [app()], [a, b])).toEqual([]);
+    expect(types('2026-11-23', [app()], [a, b])).toEqual([]);
+  });
+
+  it('with an agency set, following up the agency contact never pings the client contact instead', () => {
+    const lena = contact({ lastContactDate: '2026-11-19', followedUpAt: '2026-11-19T19:08:00.000Z' });
+    const client = contact({ id: 'c-2', name: 'Pat Reyes', email: 'pat.reyes@acme-bank.example', company: 'Acme Bank', lastContactDate: '2026-11-02' });
+    expect(types('2026-12-15', [app({ agency: 'Talent C' })], [lena, client])).toEqual([]);
+  });
+
+  it('a held meeting after the follow-up counts as their reply', () => {
+    const a = contact({ lastContactDate: '2026-11-19', followedUpAt: '2026-11-19T19:08:00.000Z' });
+    const call = { id: 'i-1', applicationId: 'app-1', scheduledAt: '2026-11-23T18:00:00.000Z' } as Interview;
+    const on = (day: string) => computeReminders([app()], [a], at(day), [call]).map((r) => r.type);
+    expect(on('2026-11-25')).toEqual([]);
+    // Mon 11-23 call; Tue, Wed, Thanksgiving = 3 business days.
+    expect(on('2026-11-26')).toEqual(['recruiter_no_reply']);
+  });
+
+  it('a meeting held before the follow-up does not', () => {
+    const a = contact({ lastContactDate: '2026-11-19', followedUpAt: '2026-11-19T19:08:00.000Z' });
+    const call = { id: 'i-1', applicationId: 'app-1', scheduledAt: '2026-11-18T18:00:00.000Z' } as Interview;
+    expect(computeReminders([app()], [a], at('2026-12-15'), [call])).toEqual([]);
   });
 
   it('another application is not cleared by this one', () => {

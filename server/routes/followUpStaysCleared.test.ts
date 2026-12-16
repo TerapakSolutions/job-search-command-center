@@ -197,6 +197,35 @@ describe('"I followed up" stays cleared until the recruiter genuinely replies', 
     }
   });
 
+  it('with a second recruiter on the role, the click still restarts the clock for both surfaces', async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      const { contacts } = await import('../db/schema.js');
+      ctx.db
+        .insert(contacts)
+        .values({
+          id: 'c-other-vendor',
+          userId: ctx.userId,
+          applicationId: 'app-1',
+          name: 'Rae Moss',
+          email: 'rae.moss@vendor-c.example',
+          lastContactDate: '2026-11-02',
+          createdAt: '2026-11-02T00:00:00.000Z',
+          updatedAt: '2026-11-02T00:00:00.000Z',
+        })
+        .run();
+      await clickFollowedUp(ctx);
+      expect(await ctx.pings('2026-11-17')).toEqual([]);
+      expect(ctx.briefFollowUps('2026-11-17')).toEqual([]);
+      // Later, the other recruiter is still chased: by name on Today, and in the brief.
+      const [card] = await ctx.pings('2026-12-15');
+      expect(card?.description).toContain('Rae Moss');
+      expect(ctx.briefFollowUps('2026-12-15')).toHaveLength(1);
+    } finally {
+      await ctx.close();
+    }
+  });
+
   it("another user's follow-up for the same contact id clears nothing", async () => {
     const ctx = await threadBeforeClick();
     try {

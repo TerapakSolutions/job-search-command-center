@@ -190,11 +190,7 @@ export function computeReminders(
       });
     }
 
-    // Other recruiters on the role stay independent of one you followed up with.
-    const { targets, clock } = nudgeContacts(
-      app,
-      allAppContacts.filter((c) => !awaitingReplyAfterFollowUp(c)),
-    );
+    const { targets: nudgeable, clock } = nudgeContacts(app, allAppContacts);
     const lastContact = latestContactDate(clock);
 
     // No reminders for a plain application (applied, waiting): there is
@@ -204,9 +200,18 @@ export function computeReminders(
     // A booked one means there is nothing to chase; a held one restarts the clock.
     const meetings = meetingTimes(interviews, app.id);
     const meetingBooked = meetings.some((at) => at > now);
-    const lastTouch = latestOf(lastContact, meetings.filter((at) => at <= now));
+    const held = meetings.filter((at) => at <= now);
+    const lastTouch = latestOf(lastContact, held);
+    // "I followed up" still restarts the role's clock, but that recruiter is not
+    // pinged again until they reply (an email, or a meeting held after the click).
+    // Other recruiters on the role stay independent.
+    const targets = nudgeable.filter(
+      (c) =>
+        !awaitingReplyAfterFollowUp(c) ||
+        held.some((at) => at.getTime() > Date.parse(c.followedUpAt ?? '')),
+    );
 
-    if (app.status === 'recruiter_screen' && lastContact && lastTouch && !meetingBooked) {
+    if (app.status === 'recruiter_screen' && lastContact && lastTouch && !meetingBooked && targets.length > 0) {
       const businessDaysSince = businessDaysBetween(lastTouch, today);
       if (businessDaysSince >= 3) {
         const recruiter =
