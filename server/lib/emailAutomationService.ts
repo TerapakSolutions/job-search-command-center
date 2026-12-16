@@ -628,13 +628,13 @@ function threadSignals(db: Db, userId: string, row: typeof inboundEmails.$inferS
     textBody: extractTextBody(row.payload),
   });
   const { userEmail, contactEmails } = getUserEmailContext(db, userId);
-  const writtenByYou = forwardMetadata.topMessageFromForwarder;
   const outerSender = row.fromEmail.trim().toLowerCase();
   const forwardedByYou = userEmail !== '' && outerSender === userEmail;
-  // A recruiter writing to you directly. Outlook quotes your earlier message
-  // under a From:/Sent: block, which reads like a forward; the outer sender is
-  // still the author and the message is new.
+  // A recruiter writing to you directly. Outlook quotes the earlier message
+  // (yours or theirs) under a From:/Sent: block, which reads like a forward;
+  // the outer sender is still the author and the message is new.
   const directReply = !forwardedByYou && contactEmails.has(outerSender);
+  const writtenByYou = forwardMetadata.topMessageFromForwarder && !directReply;
   const byAccountHolder = writtenByYou && forwardedByYou;
   const top = (forwardMetadata.originalBody ?? '').trim();
   const own = ownWords(top);

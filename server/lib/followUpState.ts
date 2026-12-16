@@ -58,17 +58,20 @@ export function laterReply(current: string | null, at: string): string {
  * imported reply does. Only for this user's own contact.
  */
 export function recordLoggedReply(db: Db, userId: string, contactId: string, occurredAt: string): void {
-  if (Number.isNaN(Date.parse(occurredAt))) return;
+  const at = Date.parse(occurredAt);
+  if (Number.isNaN(at)) return;
+  // A future date would silence the role until then.
+  const repliedAt = new Date(Math.min(at, Date.now())).toISOString();
   const contact = db
     .select()
     .from(contacts)
     .where(and(eq(contacts.id, contactId), eq(contacts.userId, userId)))
     .get();
   if (!contact) return;
-  const day = pacificDay(new Date(occurredAt));
+  const day = pacificDay(new Date(repliedAt));
   db.update(contacts)
     .set({
-      lastReplyAt: laterReply(contact.lastReplyAt, occurredAt),
+      lastReplyAt: laterReply(contact.lastReplyAt, repliedAt),
       lastContactDate:
         contact.lastContactDate && contact.lastContactDate.slice(0, 10) >= day ? contact.lastContactDate : day,
       updatedAt: new Date().toISOString(),

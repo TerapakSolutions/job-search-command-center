@@ -350,6 +350,40 @@ Jordan
     }
   });
 
+  const ownEarlier = `________________________________
+From: Omar Vance <${VENDOR_B}>
+Sent: Thursday, November 12, 2026 2:10 PM
+To: Jordan Pike <${SEEKER}>
+Subject: Solutions Architect - Initech - Remote
+
+
+Hi Jordan,
+
+Solutions Architect, Initech, remote, 12-month contract. Interested?
+
+Omar
+`;
+
+  it.each([
+    ['his own earlier email', ownEarlier],
+    ['his own mass mail', vendorBMassResend],
+  ])("the recruiter's direct reply quoting %s brings it back", async (_label, quote) => {
+    const ctx = await threadBeforeClick();
+    try {
+      await clickFollowedUp(ctx);
+      await ctx.receive('r-self-quote', `Hi Jordan,\n\nChecking in on my note below.\n\nOmar\n\n${quote}`, '2026-11-23T17:45:00.000Z', {
+        fromEmail: VENDOR_B,
+        toEmail: SEEKER,
+      });
+      const [omar] = ((await ctx.call('GET', '/contacts')).body as Contact[]).filter((c) => c.email === VENDOR_B);
+      expect(Date.parse(omar.lastReplyAt ?? '')).toBe(Date.parse('2026-11-23T17:45:00.000Z'));
+      expect(await ctx.pings('2026-11-25')).toEqual([]);
+      expect(await ctx.pings('2026-11-26')).toHaveLength(1);
+    } finally {
+      await ctx.close();
+    }
+  });
+
   it('a direct reply whose role title is worded differently still counts (one contact has that address)', async () => {
     const ctx = await threadBeforeClick();
     try {
@@ -385,6 +419,28 @@ Jordan
       expect(omar.lastReplyAt).toBe('2026-11-23T19:00:00.000Z');
       expect(await ctx.pings('2026-11-25')).toEqual([]);
       expect(await ctx.pings('2026-11-26')).toHaveLength(1);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it('a hand-logged reply dated in the future counts as now, not later', async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      const omarId = await clickFollowedUp(ctx);
+      const before = Date.now();
+      await ctx.call('POST', '/communications', {
+        applicationId: 'app-1',
+        contactId: omarId,
+        channel: 'phone',
+        direction: 'inbound',
+        subject: 'Omar called back',
+        body: '',
+        occurredAt: '2099-01-01T00:00:00.000Z',
+      });
+      const omar = ctx.db.select().from(contacts).where(eq(contacts.id, omarId)).get();
+      expect(Date.parse(omar?.lastReplyAt ?? '')).toBeGreaterThanOrEqual(before);
+      expect(Date.parse(omar?.lastReplyAt ?? '')).toBeLessThanOrEqual(Date.now());
     } finally {
       await ctx.close();
     }
