@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Contact, ContactInput } from '../types/contact';
 import { useJobSearchStore } from '../store/useJobSearchStore';
 import { formatDate } from '../lib/dates';
+import { awaitingReplyAfterFollowUp } from '../lib/reminders';
 import {
   contactApplicationLabel,
   resolveContactCompany,
@@ -255,12 +256,16 @@ export function ContactRow({
   applications,
   onEdit,
   onDelete,
+  onReplied,
 }: {
   contact: Contact;
   applications: Array<{ id: string; company: string; roleTitle: string }>;
   onEdit: () => void;
   onDelete: () => void;
+  /** "They replied": shown while "I followed up" waits on their reply (Today hides their card). */
+  onReplied?: () => void;
 }) {
+  const awaitingReply = awaitingReplyAfterFollowUp(contact);
   const linkedApp = contact.applicationId
     ? applications.find((a) => a.id === contact.applicationId)
     : null;
@@ -299,6 +304,11 @@ export function ContactRow({
           {contact.lastContactDate && (
             <p>Last interaction: {formatDate(contact.lastContactDate)}</p>
           )}
+          {awaitingReply && contact.followedUpAt && (
+            <p className="text-gray-700">
+              Followed up {formatDate(contact.followedUpAt)}; waiting for their reply.
+            </p>
+          )}
           {linkedApp && (
             <p>
               Linked application: {linkedApp.company} — {linkedApp.roleTitle}
@@ -318,6 +328,15 @@ export function ContactRow({
         </div>
       </div>
       <div className="flex gap-2 shrink-0">
+        {awaitingReply && onReplied && (
+          <button
+            type="button"
+            onClick={onReplied}
+            className="px-3 py-1.5 text-sm text-green-700 bg-green-50 rounded-lg hover:bg-green-100"
+          >
+            They replied
+          </button>
+        )}
         <button
           type="button"
           onClick={onEdit}

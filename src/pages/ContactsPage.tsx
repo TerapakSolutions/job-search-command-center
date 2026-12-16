@@ -11,6 +11,7 @@ export default function ContactsPage() {
   const addContact = useJobSearchStore((s) => s.addContact);
   const updateContact = useJobSearchStore((s) => s.updateContact);
   const deleteContact = useJobSearchStore((s) => s.deleteContact);
+  const logReply = useJobSearchStore((s) => s.logReply);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Contact | null>(null);
@@ -90,6 +91,7 @@ export default function ContactsPage() {
                   deleteContact(contact.id);
                 }
               }}
+              onReplied={() => logReply(contact.id)}
             />
           ))}
         </div>
