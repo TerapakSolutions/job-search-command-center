@@ -18,6 +18,8 @@ interface CrudRouterOptions<TInsert extends Record<string, unknown>> {
     body: Record<string, unknown>,
     timestamp: string,
   ) => Partial<TInsert>;
+  /** Runs after a row is created, with the stored row (optional). */
+  afterCreate?: (row: Record<string, unknown>, userId: string) => void;
 }
 
 function byIdAndUser(
@@ -36,6 +38,7 @@ export function createCrudRouter<TInsert extends Record<string, unknown>>({
   userIdCol,
   buildCreate,
   buildUpdate,
+  afterCreate,
 }: CrudRouterOptions<TInsert>): Router {
   const router = Router();
 
@@ -78,6 +81,7 @@ export function createCrudRouter<TInsert extends Record<string, unknown>>({
       .from(table)
       .where(byIdAndUser(idCol, userIdCol, id, userId))
       .all();
+    if (afterCreate && created[0]) afterCreate(created[0] as Record<string, unknown>, userId);
     res.status(201).json(created[0]);
   });
 

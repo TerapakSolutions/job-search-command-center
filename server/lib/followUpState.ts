@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
-import { communications } from '../db/schema.js';
+import { communications, contacts } from '../db/schema.js';
+import { pacificDay } from './aiSpend.js';
 
 /**
  * The subject Today's "I followed up" logs (useJobSearchStore.logFollowUp).
@@ -49,4 +50,29 @@ export function awaitingReplyAfterFollowUp(contact: {
 /** A reply time that never moves backwards (re-processing older mail is harmless). */
 export function laterReply(current: string | null, at: string): string {
   return current && Date.parse(current) >= Date.parse(at) ? current : at;
+}
+
+/**
+ * A reply you logged yourself (a call, a LinkedIn message, mail the server
+ * could not match): it clears "I followed up" and restarts the clock, as an
+ * imported reply does. Only for this user's own contact.
+ */
+export function recordLoggedReply(db: Db, userId: string, contactId: string, occurredAt: string): void {
+  if (Number.isNaN(Date.parse(occurredAt))) return;
+  const contact = db
+    .select()
+    .from(contacts)
+    .where(and(eq(contacts.id, contactId), eq(contacts.userId, userId)))
+    .get();
+  if (!contact) return;
+  const day = pacificDay(new Date(occurredAt));
+  db.update(contacts)
+    .set({
+      lastReplyAt: laterReply(contact.lastReplyAt, occurredAt),
+      lastContactDate:
+        contact.lastContactDate && contact.lastContactDate.slice(0, 10) >= day ? contact.lastContactDate : day,
+      updatedAt: new Date().toISOString(),
+    })
+    .where(and(eq(contacts.id, contactId), eq(contacts.userId, userId)))
+    .run();
 }

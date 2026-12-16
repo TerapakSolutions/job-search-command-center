@@ -318,6 +318,118 @@ Your application status has been updated.
     }
   });
 
+  const quotedFollowUp = `________________________________
+From: Jordan Pike <${SEEKER}>
+Sent: Monday, November 16, 2026 11:55 AM
+To: Omar Vance <${VENDOR_B}>
+Subject: RE: Solutions Architect - Initech - Remote
+
+
+Hi Omar, any update on the contract length?
+
+Jordan
+`;
+
+  it.each([
+    ['an Outlook header block', quotedFollowUp],
+    ['-----Original Message-----', quotedFollowUp.replace('________________________________', '-----Original Message-----')],
+  ])("the recruiter's direct reply quoting your follow-up under %s brings it back", async (_label, quote) => {
+    const ctx = await threadBeforeClick();
+    try {
+      await clickFollowedUp(ctx);
+      await ctx.receive('r-direct', `Hi Jordan,\n\nStill waiting on the client.\n\nOmar\n\n${quote}`, '2026-11-23T17:45:00.000Z', {
+        fromEmail: VENDOR_B,
+        toEmail: SEEKER,
+      });
+      const [omar] = ((await ctx.call('GET', '/contacts')).body as Contact[]).filter((c) => c.email === VENDOR_B);
+      expect(Date.parse(omar.lastReplyAt ?? '')).toBe(Date.parse('2026-11-23T17:45:00.000Z'));
+      expect(await ctx.pings('2026-11-25')).toEqual([]);
+      expect(await ctx.pings('2026-11-26')).toHaveLength(1);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it('a direct reply whose role title is worded differently still counts (one contact has that address)', async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      await clickFollowedUp(ctx);
+      await ctx.receive('r-retitled', 'Hi Jordan,\n\nThe client is still deciding.\n\nOmar', '2026-11-23T17:45:00.000Z', {
+        fromEmail: VENDOR_B,
+        toEmail: SEEKER,
+        label: { ...followUpRequired, positionTitle: 'Senior Cloud Engineer' } as EmailClassificationResult,
+      });
+      const [omar] = ((await ctx.call('GET', '/contacts')).body as Contact[]).filter((c) => c.email === VENDOR_B);
+      expect(Date.parse(omar.lastReplyAt ?? '')).toBe(Date.parse('2026-11-23T17:45:00.000Z'));
+      expect(await ctx.pings('2026-11-26')).toHaveLength(1);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it('a reply you log by hand brings it back 3 business days later', async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      const omarId = await clickFollowedUp(ctx);
+      const logged = await ctx.call('POST', '/communications', {
+        applicationId: 'app-1',
+        contactId: omarId,
+        channel: 'phone',
+        direction: 'inbound',
+        subject: 'Omar called back',
+        body: '',
+        occurredAt: '2026-11-23T19:00:00.000Z',
+      });
+      expect(logged.status).toBe(201);
+      const [omar] = ((await ctx.call('GET', '/contacts')).body as Contact[]).filter((c) => c.email === VENDOR_B);
+      expect(omar.lastReplyAt).toBe('2026-11-23T19:00:00.000Z');
+      expect(await ctx.pings('2026-11-25')).toEqual([]);
+      expect(await ctx.pings('2026-11-26')).toHaveLength(1);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it("logging a reply against another user's contact changes nothing", async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      const omarId = await clickFollowedUp(ctx);
+      const other = seedTestUser(ctx.db, { id: 'user-other-2', email: 'quill.ash@example.test', name: 'Quill Ash' });
+      const { followedUpAtByContact } = await import('../lib/followUpState.js');
+      const { recordLoggedReply } = await import('../lib/followUpState.js');
+      recordLoggedReply(ctx.db, other, omarId, '2026-11-23T19:00:00.000Z');
+      expect(followedUpAtByContact(ctx.db, ctx.userId).get(omarId)).toBe(CLICK);
+      const omar = ctx.db.select().from(contacts).where(eq(contacts.id, omarId)).get();
+      expect(Date.parse(omar?.lastReplyAt ?? '')).toBe(Date.parse('2026-11-13T18:05:00.000Z'));
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it('"create contact" on a second no-reply status email for an existing contact records no reply', async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      const status = (sent: string) => `________________________________
+From: Acme Careers <no-reply@ats-example.test>
+Sent: ${sent}
+To: Jordan Pike <${SEEKER}>
+Subject: RE: Solutions Architect - Initech - Remote
+
+
+Your application status has been updated.
+`;
+      ctx.ingest('c-ats-1', status('Monday, November 23, 2026 9:00 AM'), '2026-11-23T17:05:00.000Z');
+      ctx.ingest('c-ats-2', status('Tuesday, November 24, 2026 9:00 AM'), '2026-11-24T17:05:00.000Z');
+      const ats = ((await ctx.call('GET', '/contacts')).body as Contact[]).filter(
+        (c) => c.email === 'no-reply@ats-example.test',
+      );
+      expect(ats).toHaveLength(1);
+      expect(ats[0].lastReplyAt ?? null).toBeNull();
+    } finally {
+      await ctx.close();
+    }
+  });
+
   it('through the real processing, a bulk re-send still does not bring it back', async () => {
     const ctx = await threadBeforeClick();
     try {

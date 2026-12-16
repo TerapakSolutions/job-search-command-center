@@ -10,7 +10,7 @@ import {
 } from '../db/schema.js';
 import { Router } from 'express';
 import { createCrudRouter } from '../lib/crudRouter.js';
-import { followedUpAtByContact } from '../lib/followUpState.js';
+import { followedUpAtByContact, recordLoggedReply } from '../lib/followUpState.js';
 
 const PAY_PERIODS = new Set(['year', 'hour']);
 const EMPLOYMENT_TYPES = new Set(['full_time', 'w2_contract', 'c2c', '1099']);
@@ -170,6 +170,12 @@ export function communicationsRouter(db: Db) {
     table: communications,
     idCol: communications.id,
     userIdCol: communications.userId,
+    // A reply you log yourself counts as their reply (see followUpState).
+    afterCreate: (row, userId) => {
+      if (row.direction === 'inbound' && typeof row.contactId === 'string') {
+        recordLoggedReply(db, userId, row.contactId, String(row.occurredAt));
+      }
+    },
     buildCreate: (body, id, timestamp) => ({
       id,
       applicationId: String(body.applicationId ?? ''),

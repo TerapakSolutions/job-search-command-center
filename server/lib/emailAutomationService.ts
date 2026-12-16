@@ -627,9 +627,14 @@ function threadSignals(db: Db, userId: string, row: typeof inboundEmails.$inferS
     fromName: extractFromName(row.payload),
     textBody: extractTextBody(row.payload),
   });
-  const { userEmail } = getUserEmailContext(db, userId);
+  const { userEmail, contactEmails } = getUserEmailContext(db, userId);
   const writtenByYou = forwardMetadata.topMessageFromForwarder;
-  const forwardedByYou = userEmail !== '' && row.fromEmail.trim().toLowerCase() === userEmail;
+  const outerSender = row.fromEmail.trim().toLowerCase();
+  const forwardedByYou = userEmail !== '' && outerSender === userEmail;
+  // A recruiter writing to you directly. Outlook quotes your earlier message
+  // under a From:/Sent: block, which reads like a forward; the outer sender is
+  // still the author and the message is new.
+  const directReply = !forwardedByYou && contactEmails.has(outerSender);
   const byAccountHolder = writtenByYou && forwardedByYou;
   const top = (forwardMetadata.originalBody ?? '').trim();
   const own = ownWords(top);
@@ -669,7 +674,11 @@ function threadSignals(db: Db, userId: string, row: typeof inboundEmails.$inferS
     // When the recruiter sent a forwarded reply, not when it was forwarded (from
     // any of your addresses): forwarding an old reply again must not clear
     // "I followed up".
-    replyAt: (forwardedByYou || row.isForwarded) && sentAt && sentAt <= row.receivedAt ? sentAt : row.receivedAt,
+    replyAt: !directReply && (forwardedByYou || row.isForwarded) && sentAt && sentAt <= row.receivedAt
+      ? sentAt
+      : row.receivedAt,
+    // Who wrote the reply: the outer sender of a direct reply, else the forward's original.
+    replySender: directReply ? outerSender : (row.originalSenderEmail ?? row.fromEmail).trim().toLowerCase(),
     // Whether this email was already applied can't be told.
     historyUnreadable: audits.some((a) => a.unreadable),
     writtenByYou,
@@ -751,6 +760,9 @@ function threadContact(
   address: string,
   // Skips the matching work when no contact with the address could be affected.
   relevant: (contact: typeof contacts.$inferSelect) => boolean = () => true,
+  // A reply from an address only one contact has is that contact's, however
+  // the role is worded. Your own mail keeps the role check.
+  singleAddressWins = false,
 ) {
   if (!address) return null;
   const rows = db
@@ -776,6 +788,7 @@ function threadContact(
     )
     .get();
   if (link) return rows.find((r) => r.contact.applicationId === link.applicationId)?.contact ?? null;
+  if (singleAddressWins && rows.length === 1) return rows[0].contact;
   const role = row.positionTitle;
   const candidates = rows.filter(
     (r) =>
@@ -805,7 +818,7 @@ export function applyThreadSignals(
   const signals = threadSignals(db, userId, row);
   const timestamp = nowIso();
   if (!signals.writtenByYou) {
-    const sender = (row.originalSenderEmail ?? row.fromEmail).trim().toLowerCase();
+    const sender = signals.replySender;
     // A genuine reply, whatever its label or confidence, restarts the clock and
     // clears "I followed up". A bulk re-send, mail that isn't about a job and an
     // automated sender (no-reply, an applicant-tracking system) don't; those
@@ -817,6 +830,7 @@ export function applyThreadSignals(
       row,
       sender,
       genuine ? undefined : (c) => reopenChange(c, row, false) !== null,
+      true,
     );
     const reopen = contact ? reopenChange(contact, row, false) : null;
     if (contact && (genuine || reopen) && !isBulkResend(db, userId, row, contact.id, signals.ownCommunicationIds)) {
