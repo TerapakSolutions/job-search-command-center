@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
 import {
   applications,
@@ -7,7 +8,9 @@ import {
   interviews,
   documents,
 } from '../db/schema.js';
+import { Router } from 'express';
 import { createCrudRouter } from '../lib/crudRouter.js';
+import { followedUpAtByContact, recordLoggedReply } from '../lib/followUpState.js';
 
 const PAY_PERIODS = new Set(['year', 'hour']);
 const EMPLOYMENT_TYPES = new Set(['full_time', 'w2_contract', 'c2c', '1099']);
@@ -84,6 +87,21 @@ export function applicationsRouter(db: Db) {
 }
 
 export function contactsRouter(db: Db) {
+  const router = Router();
+  // The list carries each contact's latest "I followed up" (from the logged
+  // activity), so Today keeps a cleared card cleared after a reload. Read-only:
+  // it is never stored on the contact or accepted from the client.
+  router.get('/', (req, res) => {
+    const userId = req.userId!;
+    const followedUp = followedUpAtByContact(db, userId);
+    const rows = db.select().from(contacts).where(eq(contacts.userId, userId)).all();
+    res.json(rows.map((row) => ({ ...row, followedUpAt: followedUp.get(row.id) ?? null })));
+  });
+  router.use(contactsCrudRouter(db));
+  return router;
+}
+
+function contactsCrudRouter(db: Db) {
   return createCrudRouter({
     db,
     table: contacts,
@@ -152,6 +170,12 @@ export function communicationsRouter(db: Db) {
     table: communications,
     idCol: communications.id,
     userIdCol: communications.userId,
+    // A reply you log yourself counts as their reply (see followUpState).
+    afterCreate: (row, userId) => {
+      if (row.direction === 'inbound' && typeof row.contactId === 'string') {
+        recordLoggedReply(db, userId, row.contactId, String(row.occurredAt));
+      }
+    },
     buildCreate: (body, id, timestamp) => ({
       id,
       applicationId: String(body.applicationId ?? ''),

@@ -30,6 +30,7 @@ import {
 } from './replyDraftGenerator.js';
 import {
   findDuplicateApplication,
+  isAutomatedSender,
   matchEmailToApplications,
   roleMatchScore,
 } from './emailApplicationMatcher.js';
@@ -42,6 +43,7 @@ import {
 } from './emailForwardedParser.js';
 import { saysSubmittedElsewhere } from './emailClassificationEngine.js';
 import { isBulkResendNotReply, isOutboundDecline } from './pingRecruiterSignals.js';
+import { laterReply } from './followUpState.js';
 import {
   buildPipelineUpdateProposal,
   isForwardTransition,
@@ -625,10 +627,15 @@ function threadSignals(db: Db, userId: string, row: typeof inboundEmails.$inferS
     fromName: extractFromName(row.payload),
     textBody: extractTextBody(row.payload),
   });
-  const { userEmail } = getUserEmailContext(db, userId);
-  const writtenByYou = forwardMetadata.topMessageFromForwarder;
-  const byAccountHolder =
-    writtenByYou && userEmail !== '' && row.fromEmail.trim().toLowerCase() === userEmail;
+  const { userEmail, contactEmails } = getUserEmailContext(db, userId);
+  const outerSender = row.fromEmail.trim().toLowerCase();
+  const forwardedByYou = userEmail !== '' && outerSender === userEmail;
+  // A recruiter writing to you directly. Outlook quotes the earlier message
+  // (yours or theirs) under a From:/Sent: block, which reads like a forward;
+  // the outer sender is still the author and the message is new.
+  const directReply = !forwardedByYou && contactEmails.has(outerSender);
+  const writtenByYou = forwardMetadata.topMessageFromForwarder && !directReply;
+  const byAccountHolder = writtenByYou && forwardedByYou;
   const top = (forwardMetadata.originalBody ?? '').trim();
   const own = ownWords(top);
   // The day you SENT it, not the day you forwarded it. Outlook's "Sent:" has no
@@ -664,6 +671,14 @@ function threadSignals(db: Db, userId: string, row: typeof inboundEmails.$inferS
     // This email's own logged copies.
     ownCommunicationIds: audits.flatMap((a) => a.changes.communicationId ?? []),
     touchedAt: byAccountHolder && sentAt && sentAt <= row.receivedAt ? sentAt : row.receivedAt,
+    // When the recruiter sent a forwarded reply, not when it was forwarded (from
+    // any of your addresses): forwarding an old reply again must not clear
+    // "I followed up".
+    replyAt: !directReply && (forwardedByYou || row.isForwarded) && sentAt && sentAt <= row.receivedAt
+      ? sentAt
+      : row.receivedAt,
+    // Who wrote the reply: the outer sender of a direct reply, else the forward's original.
+    replySender: directReply ? outerSender : (row.originalSenderEmail ?? row.fromEmail).trim().toLowerCase(),
     // Whether this email was already applied can't be told.
     historyUnreadable: audits.some((a) => a.unreadable),
     writtenByYou,
@@ -707,6 +722,14 @@ function isBulkResend(
   });
 }
 
+/**
+ * Mail that can be a recruiter's reply: about a job and from a person, not an
+ * automated sender (no-reply, an applicant-tracking system).
+ */
+function isGenuineReplySource(row: typeof inboundEmails.$inferSelect, sender: string): boolean {
+  return row.classification !== 'Not Job Related' && !isAutomatedSender(sender);
+}
+
 /** The contact's clock moved to this moment's Pacific day, never backwards. */
 function laterDay(contact: { lastContactDate: string | null }, at: string): string {
   const day = pacificDay(new Date(at));
@@ -737,6 +760,9 @@ function threadContact(
   address: string,
   // Skips the matching work when no contact with the address could be affected.
   relevant: (contact: typeof contacts.$inferSelect) => boolean = () => true,
+  // A reply from an address only one contact has is that contact's, however
+  // the role is worded. Your own mail keeps the role check.
+  singleAddressWins = false,
 ) {
   if (!address) return null;
   const rows = db
@@ -747,17 +773,30 @@ function threadContact(
     .all()
     .filter((r) => r.contact.email.trim().toLowerCase() === address);
   if (!rows.some((r) => relevant(r.contact))) return null;
-  const matches = analyzeEmailAutomation(db, userId, row.id)?.matches;
-  // The application you linked by hand wins.
-  if (matches?.linkedApplicationId) {
-    return rows.find((r) => r.contact.applicationId === matches.linkedApplicationId)?.contact ?? null;
-  }
+  // The application you linked by hand wins (as in the matcher: one of this
+  // user's applications only).
+  const link = db
+    .select({ applicationId: emailApplicationLinks.applicationId })
+    .from(emailApplicationLinks)
+    .innerJoin(applications, eq(applications.id, emailApplicationLinks.applicationId))
+    .where(
+      and(
+        eq(emailApplicationLinks.userId, userId),
+        eq(emailApplicationLinks.inboundEmailId, row.id),
+        eq(applications.userId, userId),
+      ),
+    )
+    .get();
+  if (link) return rows.find((r) => r.contact.applicationId === link.applicationId)?.contact ?? null;
+  if (singleAddressWins && rows.length === 1) return rows[0].contact;
   const role = row.positionTitle;
   const candidates = rows.filter(
     (r) =>
       !role || isUnknownRole(role) || isUnknownRole(r.roleTitle) || roleMatchScore(role, r.roleTitle) > 0,
   );
   if (candidates.length === 1) return candidates[0].contact;
+  // Matching is costly; only an ambiguous address needs it.
+  const matches = analyzeEmailAutomation(db, userId, row.id)?.matches;
   if (!matches?.bestMatch || matches.requiresManualSelection) return null;
   return candidates.find((r) => r.contact.applicationId === matches.bestMatch?.applicationId)?.contact ?? null;
 }
@@ -779,12 +818,29 @@ export function applyThreadSignals(
   const signals = threadSignals(db, userId, row);
   const timestamp = nowIso();
   if (!signals.writtenByYou) {
-    const sender = (row.originalSenderEmail ?? row.fromEmail).trim().toLowerCase();
-    const contact = threadContact(db, userId, row, sender, (c) => reopenChange(c, row, false) !== null);
-    const reopen = contact && reopenChange(contact, row, false);
-    if (contact && reopen && !isBulkResend(db, userId, row, contact.id, signals.ownCommunicationIds)) {
+    const sender = signals.replySender;
+    // A genuine reply, whatever its label or confidence, restarts the clock and
+    // clears "I followed up". A bulk re-send, mail that isn't about a job and an
+    // automated sender (no-reply, an applicant-tracking system) don't; those
+    // still reopen a closed thread as before.
+    const genuine = isGenuineReplySource(row, sender);
+    const contact = threadContact(
+      db,
+      userId,
+      row,
+      sender,
+      genuine ? undefined : (c) => reopenChange(c, row, false) !== null,
+      true,
+    );
+    const reopen = contact ? reopenChange(contact, row, false) : null;
+    if (contact && (genuine || reopen) && !isBulkResend(db, userId, row, contact.id, signals.ownCommunicationIds)) {
       db.update(contacts)
-        .set({ ...reopen, lastContactDate: laterDay(contact, signals.touchedAt), updatedAt: timestamp })
+        .set({
+          ...reopen,
+          lastContactDate: laterDay(contact, signals.touchedAt),
+          ...(genuine && { lastReplyAt: laterReply(contact.lastReplyAt, signals.replyAt) }),
+          updatedAt: timestamp,
+        })
         .where(and(eq(contacts.id, contact.id), eq(contacts.userId, userId)))
         .run();
     }
@@ -967,6 +1023,12 @@ export function createContactFromEmail(
         lastContactDate: bulkResend
           ? existing.lastContactDate
           : laterDay(existing, signals.touchedAt),
+        // Only a genuine reply clears "I followed up": not a bulk re-send, not
+        // your own mail, and never moved back by re-processing older mail.
+        lastReplyAt:
+          bulkResend || signals.writtenByYou || !isGenuineReplySource(row, fromEmail)
+            ? existing.lastReplyAt
+            : laterReply(existing.lastReplyAt, signals.replyAt),
         declineDetectedAt: declined ? row.receivedAt : existing.declineDetectedAt,
         ...(bulkResend ? {} : reopenChange(existing, row, signals.writtenByYou)),
         messageNotes: [
@@ -1020,6 +1082,7 @@ export function createContactFromEmail(
         company,
         source: row.fromEmail.includes('linkedin') ? 'linkedin' : 'email',
         lastContactDate: pacificDay(new Date(signals.touchedAt)),
+        lastReplyAt: signals.writtenByYou || !isGenuineReplySource(row, fromEmail) ? null : signals.replyAt,
         declineDetectedAt: declined ? row.receivedAt : null,
         messageNotes: [vendorNote, row.aiSummary].filter(Boolean).join('\n'),
         nextAction: resolvedNextAction,

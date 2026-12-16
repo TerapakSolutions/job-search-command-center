@@ -17,6 +17,7 @@ import {
   inboundEmailBelongsToUser,
   isInboundEmailDeleted,
 } from './inboundEmailService.js';
+import { awaitingReplyAfterFollowUp, followedUpAtByContact } from './followUpState.js';
 
 const ACTIVE_STATUSES = new Set([
   'saved',
@@ -137,6 +138,7 @@ export function aggregateBriefingData(
     .from(contacts)
     .where(eq(contacts.userId, userId))
     .all();
+  const followedUpAt = followedUpAtByContact(db, userId);
 
   const comms = db
     .select()
@@ -243,6 +245,16 @@ export function aggregateBriefingData(
         reason: string;
       }[] = [];
       const appContacts = userContacts.filter((c) => c.applicationId === app.id);
+      // A recruiter you followed up with (Today's "I followed up") is not chased
+      // again until they reply, but the follow-up still restarts the role's clock.
+      // Closed, declined and never-contacted threads are not chased (as on Today).
+      const someoneToChase = appContacts.some(
+        (c) =>
+          !c.threadClosedAt &&
+          !c.declineDetectedAt &&
+          parseDate(c.lastContactDate) !== null &&
+          !awaitingReplyAfterFollowUp({ followedUpAt: followedUpAt.get(c.id), lastReplyAt: c.lastReplyAt }),
+      );
       const lastContactDates = appContacts
         .map((c) => parseDate(c.lastContactDate))
         .filter((d): d is Date => d !== null);
@@ -254,7 +266,7 @@ export function aggregateBriefingData(
       // Plain applications (applied, waiting) need no follow-up; only
       // recruiter conversations do (Steve, 2026-10-26).
 
-      if (app.status === 'recruiter_screen' && lastContact) {
+      if (app.status === 'recruiter_screen' && lastContact && someoneToChase) {
         const daysSince = daysBetween(lastContact, now);
         if (daysSince >= 3) {
           reasons.push({

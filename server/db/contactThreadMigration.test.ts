@@ -52,7 +52,8 @@ it('0019_contact_thread_close adds three nullable columns and changes no rows', 
       expect({ name, notnull: col?.notnull, dflt: col?.dflt_value }).toEqual({ name, notnull: 0, dflt: null });
     }
     expect(sqlite.prepare(`SELECT * FROM contacts`).all()).toEqual(
-      rowsBefore.map((r) => ({ ...r, decline_detected_at: null, thread_closed_at: null, thread_kept_open_at: null })),
+      // 0020 (last_reply_at) also runs here, adding one more NULL column.
+      rowsBefore.map((r) => ({ ...r, decline_detected_at: null, thread_closed_at: null, thread_kept_open_at: null, last_reply_at: null })),
     );
     sqlite.close();
   } finally {

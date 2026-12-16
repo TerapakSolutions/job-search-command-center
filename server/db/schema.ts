@@ -66,6 +66,9 @@ export const contacts = sqliteTable('contacts', {
   // You chose "Keep open", or the recruiter wrote again after a close: nudges
   // resume even if the notes call them a secondary vendor.
   threadKeptOpenAt: text('thread_kept_open_at'),
+  // When this recruiter last genuinely replied: inbound, not written by you, not
+  // a bulk re-send. "I followed up" stays cleared until a reply after it.
+  lastReplyAt: text('last_reply_at'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });

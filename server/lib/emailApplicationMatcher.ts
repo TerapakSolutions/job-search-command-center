@@ -75,7 +75,7 @@ const ATS_DOMAINS = [
   'workablemail.com',
 ];
 
-function isAutomatedSender(email: string): boolean {
+export function isAutomatedSender(email: string): boolean {
   if (!email) return true;
   const [local = '', domain = ''] = email.split('@');
   if (AUTOMATED_LOCAL_PART.test(local)) return true;

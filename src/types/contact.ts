@@ -17,6 +17,10 @@ export interface Contact {
   threadClosedAt?: string | null;
   /** You kept the thread open (or they wrote after a close): nudges resume. */
   threadKeptOpenAt?: string | null;
+  /** Your latest "I followed up" (from the logged activity; read-only). */
+  followedUpAt?: string | null;
+  /** When they last genuinely replied (set by mail processing; read-only). */
+  lastReplyAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

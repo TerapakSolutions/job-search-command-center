@@ -141,6 +141,13 @@
       "when": 1930000000000,
       "tag": "0019_contact_thread_close",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1940000000000,
+      "tag": "0020_contact_last_reply_at",
+      "breakpoints": true
     }
   ]
 }

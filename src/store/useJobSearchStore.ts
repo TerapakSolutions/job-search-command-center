@@ -39,6 +39,8 @@ interface JobSearchState {
   deleteContact: (id: string) => void;
   /** "I followed up" on a Ping recruiter nudge: log an outbound touch now and restart the clock. */
   logFollowUp: (contactId: string, now?: Date) => void;
+  /** "They replied" on Contacts: log their reply now, which clears "I followed up" and restarts the clock. */
+  logReply: (contactId: string, now?: Date) => void;
   /** Confirm "Close thread": no more nudges for this recruiter. */
   closeContactThread: (contactId: string, now?: Date) => void;
   /** Decline the "Close thread" suggestion: the thread stays open and nudges as before. */
@@ -272,6 +274,13 @@ const storeCreator = (
     const contact = get().contacts.find((c) => c.id === contactId);
     if (!contact) return;
     const lastContactDate = followedUpContactDate(contact.lastContactDate, now);
+    // Local only (the server derives it from the activity logged below), so an
+    // open tab keeps the card cleared without a reload. Set first, so a failed
+    // contact save's rollback keeps it.
+    const followedUpAt = now.toISOString();
+    set((state) => ({
+      contacts: state.contacts.map((c) => (c.id === contactId ? { ...c, followedUpAt } : c)),
+    }));
     if (lastContactDate) get().updateContact(contactId, { lastContactDate });
     if (!isDemoMode() && contact.applicationId) {
       communicationsApi
@@ -286,6 +295,33 @@ const storeCreator = (
         })
         .catch(() => {
           set({ error: 'Failed to log the follow-up.' });
+        });
+    }
+  },
+
+  logReply: (contactId, now = new Date()) => {
+    const contact = get().contacts.find((c) => c.id === contactId);
+    if (!contact) return;
+    // Local first (the server records the same from the activity below), so an
+    // open tab brings the card back on time without a reload.
+    const lastReplyAt = now.toISOString();
+    const lastContactDate = followedUpContactDate(contact.lastContactDate, now) ?? contact.lastContactDate;
+    set((state) => ({
+      contacts: state.contacts.map((c) => (c.id === contactId ? { ...c, lastReplyAt, lastContactDate } : c)),
+    }));
+    if (!isDemoMode() && contact.applicationId) {
+      communicationsApi
+        .create({
+          applicationId: contact.applicationId,
+          contactId,
+          channel: 'other',
+          direction: 'inbound',
+          subject: 'Replied (logged from Contacts)',
+          body: '',
+          occurredAt: lastReplyAt,
+        })
+        .catch(() => {
+          set({ error: 'Failed to log their reply.' });
         });
     }
   },

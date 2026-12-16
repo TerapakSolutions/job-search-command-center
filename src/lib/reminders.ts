@@ -92,6 +92,19 @@ function vendorLabel(app: Application, contact: Contact): string {
   return contact.email.split('@')[1]?.trim() || contact.name;
 }
 
+/**
+ * True while "I followed up" is the newest word on this thread: nothing to
+ * chase until the recruiter genuinely replies after it (a bulk re-send, a
+ * duplicate import or your own mail doesn't count; see the server's
+ * followUpState). Never inferred from the contact date alone.
+ */
+export function awaitingReplyAfterFollowUp(contact: Contact): boolean {
+  const followedUp = Date.parse(contact.followedUpAt ?? '');
+  if (Number.isNaN(followedUp)) return false;
+  const replied = Date.parse(contact.lastReplyAt ?? '');
+  return Number.isNaN(replied) || replied <= followedUp;
+}
+
 function localDay(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
@@ -177,7 +190,7 @@ export function computeReminders(
       });
     }
 
-    const { targets, clock } = nudgeContacts(app, allAppContacts);
+    const { targets: nudgeable, clock } = nudgeContacts(app, allAppContacts);
     const lastContact = latestContactDate(clock);
 
     // No reminders for a plain application (applied, waiting): there is
@@ -187,9 +200,21 @@ export function computeReminders(
     // A booked one means there is nothing to chase; a held one restarts the clock.
     const meetings = meetingTimes(interviews, app.id);
     const meetingBooked = meetings.some((at) => at > now);
-    const lastTouch = latestOf(lastContact, meetings.filter((at) => at <= now));
+    const held = meetings.filter((at) => at <= now);
+    const lastTouch = latestOf(lastContact, held);
+    // "I followed up" still restarts the role's clock, but that recruiter is not
+    // pinged again until they reply (an email, or a meeting held after the click).
+    // Other recruiters on the role stay independent.
+    const repliedSince = (c: Contact) =>
+      !awaitingReplyAfterFollowUp(c) || held.some((at) => at.getTime() > Date.parse(c.followedUpAt ?? ''));
+    const awaited = nudgeable.filter((c) => !repliedSince(c));
+    // Once a recruiter is followed up, the card never comes back naming a
+    // contact you have never been in touch with (no contact date).
+    const targets = nudgeable.filter(
+      (c) => repliedSince(c) && (awaited.length === 0 || parseDate(c.lastContactDate) !== null),
+    );
 
-    if (app.status === 'recruiter_screen' && lastContact && lastTouch && !meetingBooked) {
+    if (app.status === 'recruiter_screen' && lastContact && lastTouch && !meetingBooked && targets.length > 0) {
       const businessDaysSince = businessDaysBetween(lastTouch, today);
       if (businessDaysSince >= 3) {
         const recruiter =
