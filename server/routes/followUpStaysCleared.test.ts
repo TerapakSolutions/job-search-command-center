@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import http from 'node:http';
 import { eq } from 'drizzle-orm';
-import { contacts, inboundEmails } from '../db/schema.js';
+import { communications, contacts, inboundEmails } from '../db/schema.js';
 import { createApp } from '../app.js';
 import { aggregateBriefingData } from '../lib/briefingAggregator.js';
 import fs from 'node:fs';
@@ -384,6 +384,26 @@ Omar
     }
   });
 
+  // createContactFromEmail never saves your own address (its "ownAddresses"
+  // guard), so the label that reaches "create contact" adds no duplicate.
+  it('a direct Scheduling reply quoting your follow-up adds no contact under your own address', async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      await clickFollowedUp(ctx);
+      await ctx.receive('r-schedule', `Hi Jordan,\n\nCan you talk Tuesday at 10?\n\nOmar\n\n${quotedFollowUp}`, '2026-11-23T17:45:00.000Z', {
+        fromEmail: VENDOR_B,
+        toEmail: SEEKER,
+        label: { ...followUpRequired, classification: 'Scheduling', classificationConfidence: 90 } as EmailClassificationResult,
+      });
+      const all = (await ctx.call('GET', '/contacts')).body as Contact[];
+      expect(all.filter((c) => c.email === SEEKER)).toEqual([]);
+      const [omar] = all.filter((c) => c.email === VENDOR_B);
+      expect(Date.parse(omar.lastReplyAt ?? '')).toBe(Date.parse('2026-11-23T17:45:00.000Z'));
+    } finally {
+      await ctx.close();
+    }
+  });
+
   it('a direct reply whose role title is worded differently still counts (one contact has that address)', async () => {
     const ctx = await threadBeforeClick();
     try {
@@ -610,7 +630,6 @@ Your application status has been updated.
     try {
       const [omar] = ((await ctx.call('GET', '/contacts')).body as Contact[]).filter((c) => c.email === VENDOR_B);
       const otherUser = seedTestUser(ctx.db, { id: 'user-other', email: 'quill.ash@example.test', name: 'Quill Ash' });
-      const { communications } = await import('../db/schema.js');
       ctx.db
         .insert(communications)
         .values({
