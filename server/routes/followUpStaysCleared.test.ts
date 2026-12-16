@@ -1,5 +1,7 @@
 /** @jest-environment node */
 import http from 'node:http';
+import { eq } from 'drizzle-orm';
+import { contacts, inboundEmails } from '../db/schema.js';
 import { createApp } from '../app.js';
 import { aggregateBriefingData } from '../lib/briefingAggregator.js';
 import fs from 'node:fs';
@@ -31,9 +33,8 @@ import type { Contact } from '../../src/types/contact.js';
 // Every identity is invented.
 
 jest.mock('../lib/emailClassificationEngine.js', () => ({
+  ...jest.requireActual('../lib/emailClassificationEngine.js'),
   classifyInboundEmailWithLlm: jest.fn(),
-  classifyInboundEmailWithRules: jest.requireActual('../lib/emailClassificationEngine.js')
-    .classifyInboundEmailWithRules,
 }));
 
 /** A label real mail gets that never reaches "create contact" (below 75, not on its list). */
@@ -108,9 +109,9 @@ async function setup() {
     id: string,
     textBody: string,
     receivedAt: string,
-    { fromEmail = SEEKER, toEmail = 'inbox@app.example' } = {},
+    { fromEmail = SEEKER, toEmail = 'inbox@app.example', label = followUpRequired } = {},
   ) => {
-    jest.mocked(engine.classifyInboundEmailWithLlm).mockResolvedValue(followUpRequired);
+    jest.mocked(engine.classifyInboundEmailWithLlm).mockResolvedValue(label);
     seedInboundEmail(db, {
       id,
       fromEmail,
@@ -215,12 +216,103 @@ describe('"I followed up" stays cleared until the recruiter genuinely replies', 
     try {
       await clickFollowedUp(ctx);
       await ctx.receive('r-reply-2', vendorBRealReply, '2026-11-23T17:45:00.000Z');
+      // The label really is one "create contact" never sees.
+      const stored = ctx.db.select().from(inboundEmails).where(eq(inboundEmails.id, 'r-reply-2')).get();
+      expect({ label: stored?.classification, confidence: stored?.classificationConfidence }).toEqual({
+        label: 'Follow-up Required',
+        confidence: 70,
+      });
       const [omar] = ((await ctx.call('GET', '/contacts')).body as Contact[]).filter((c) => c.email === VENDOR_B);
       expect(Date.parse(omar.lastReplyAt ?? '')).toBe(Date.parse('2026-11-23T17:42:00.000Z'));
       // Their reply restarts the clock: quiet for 3 business days, then a nudge.
       expect(await ctx.pings('2026-11-25')).toEqual([]);
       expect(await ctx.pings('2026-11-26')).toHaveLength(1);
       expect(ctx.briefFollowUps('2026-11-26')).toHaveLength(1);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it('a Not Job Related email from the recruiter is not their reply', async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      await clickFollowedUp(ctx);
+      await ctx.receive('r-newsletter', 'Our office is closed for the holidays.\n\nOmar', '2026-11-23T17:45:00.000Z', {
+        fromEmail: VENDOR_B,
+        toEmail: SEEKER,
+        label: { ...followUpRequired, classification: 'Not Job Related' } as EmailClassificationResult,
+      });
+      const [omar] = ((await ctx.call('GET', '/contacts')).body as Contact[]).filter((c) => c.email === VENDOR_B);
+      expect(Date.parse(omar.lastReplyAt ?? '')).toBe(Date.parse('2026-11-13T18:05:00.000Z'));
+      expect(await ctx.pings('2026-12-15')).toEqual([]);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it("an applicant-tracking no-reply contact's status mail is not a reply", async () => {
+    const ctx = await setup();
+    try {
+      ctx.db
+        .insert(contacts)
+        .values({
+          id: 'c-ats',
+          userId: ctx.userId,
+          applicationId: 'app-1',
+          name: 'Acme Careers',
+          email: 'no-reply@ats-example.test',
+          lastContactDate: '2026-11-10',
+          createdAt: '2026-11-10T00:00:00.000Z',
+          updatedAt: '2026-11-10T00:00:00.000Z',
+        })
+        .run();
+      expect(await ctx.pings('2026-11-16')).toHaveLength(1);
+      const logged = await ctx.call('POST', '/communications', {
+        applicationId: 'app-1',
+        contactId: 'c-ats',
+        channel: 'email',
+        direction: 'outbound',
+        subject: FOLLOW_UP_SUBJECT,
+        body: '',
+        occurredAt: CLICK,
+      });
+      expect(logged.status).toBe(201);
+      await ctx.receive('r-ats', 'Your application status has been updated.', '2026-11-23T17:45:00.000Z', {
+        fromEmail: 'no-reply@ats-example.test',
+        toEmail: SEEKER,
+        label: { ...followUpRequired, classification: 'General Update', recruiterName: null } as unknown as EmailClassificationResult,
+      });
+      const ats = ctx.db.select().from(contacts).where(eq(contacts.id, 'c-ats')).get();
+      expect({ lastReplyAt: ats?.lastReplyAt ?? null, lastContactDate: ats?.lastContactDate }).toEqual({
+        lastReplyAt: null,
+        lastContactDate: '2026-11-10',
+      });
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it('"create contact" on a forwarded no-reply status email does not record a reply either', async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      ctx.ingest(
+        'c-ats-forward',
+        `________________________________
+From: Acme Careers <no-reply@ats-example.test>
+Sent: Monday, November 23, 2026 9:00 AM
+To: Jordan Pike <${SEEKER}>
+Subject: RE: Solutions Architect - Initech - Remote
+
+
+Your application status has been updated.
+`,
+        '2026-11-23T17:05:00.000Z',
+      );
+      const ats = ((await ctx.call('GET', '/contacts')).body as Contact[]).find(
+        (c) => c.email === 'no-reply@ats-example.test',
+      );
+      expect(ats).toBeDefined();
+      expect(ats?.lastReplyAt ?? null).toBeNull();
     } finally {
       await ctx.close();
     }
@@ -259,7 +351,6 @@ describe('"I followed up" stays cleared until the recruiter genuinely replies', 
   it('a closed thread on the role is not someone to chase in the brief either', async () => {
     const ctx = await threadBeforeClick();
     try {
-      const { contacts } = await import('../db/schema.js');
       ctx.db
         .insert(contacts)
         .values({
@@ -321,7 +412,6 @@ describe('"I followed up" stays cleared until the recruiter genuinely replies', 
   it('with a second recruiter on the role, the click still restarts the clock for both surfaces', async () => {
     const ctx = await threadBeforeClick();
     try {
-      const { contacts } = await import('../db/schema.js');
       ctx.db
         .insert(contacts)
         .values({

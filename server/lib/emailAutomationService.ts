@@ -30,6 +30,7 @@ import {
 } from './replyDraftGenerator.js';
 import {
   findDuplicateApplication,
+  isAutomatedSender,
   matchEmailToApplications,
   roleMatchScore,
 } from './emailApplicationMatcher.js';
@@ -712,6 +713,14 @@ function isBulkResend(
   });
 }
 
+/**
+ * Mail that can be a recruiter's reply: about a job and from a person, not an
+ * automated sender (no-reply, an applicant-tracking system).
+ */
+function isGenuineReplySource(row: typeof inboundEmails.$inferSelect, sender: string): boolean {
+  return row.classification !== 'Not Job Related' && !isAutomatedSender(sender);
+}
+
 /** The contact's clock moved to this moment's Pacific day, never backwards. */
 function laterDay(contact: { lastContactDate: string | null }, at: string): string {
   const day = pacificDay(new Date(at));
@@ -797,16 +806,25 @@ export function applyThreadSignals(
   const timestamp = nowIso();
   if (!signals.writtenByYou) {
     const sender = (row.originalSenderEmail ?? row.fromEmail).trim().toLowerCase();
-    // Any genuine reply, whatever its label or confidence: it restarts the clock
-    // and clears "I followed up". A bulk re-send does neither.
-    const contact = threadContact(db, userId, row, sender);
-    if (contact && !isBulkResend(db, userId, row, contact.id, signals.ownCommunicationIds)) {
-      const reopen = reopenChange(contact, row, false);
+    // A genuine reply, whatever its label or confidence, restarts the clock and
+    // clears "I followed up". A bulk re-send, mail that isn't about a job and an
+    // automated sender (no-reply, an applicant-tracking system) don't; those
+    // still reopen a closed thread as before.
+    const genuine = isGenuineReplySource(row, sender);
+    const contact = threadContact(
+      db,
+      userId,
+      row,
+      sender,
+      genuine ? undefined : (c) => reopenChange(c, row, false) !== null,
+    );
+    const reopen = contact ? reopenChange(contact, row, false) : null;
+    if (contact && (genuine || reopen) && !isBulkResend(db, userId, row, contact.id, signals.ownCommunicationIds)) {
       db.update(contacts)
         .set({
           ...reopen,
           lastContactDate: laterDay(contact, signals.touchedAt),
-          lastReplyAt: laterReply(contact.lastReplyAt, signals.replyAt),
+          ...(genuine && { lastReplyAt: laterReply(contact.lastReplyAt, signals.replyAt) }),
           updatedAt: timestamp,
         })
         .where(and(eq(contacts.id, contact.id), eq(contacts.userId, userId)))
@@ -994,7 +1012,7 @@ export function createContactFromEmail(
         // Only a genuine reply clears "I followed up": not a bulk re-send, not
         // your own mail, and never moved back by re-processing older mail.
         lastReplyAt:
-          bulkResend || signals.writtenByYou
+          bulkResend || signals.writtenByYou || !isGenuineReplySource(row, fromEmail)
             ? existing.lastReplyAt
             : laterReply(existing.lastReplyAt, signals.replyAt),
         declineDetectedAt: declined ? row.receivedAt : existing.declineDetectedAt,
@@ -1050,7 +1068,7 @@ export function createContactFromEmail(
         company,
         source: row.fromEmail.includes('linkedin') ? 'linkedin' : 'email',
         lastContactDate: pacificDay(new Date(signals.touchedAt)),
-        lastReplyAt: signals.writtenByYou ? null : signals.replyAt,
+        lastReplyAt: signals.writtenByYou || !isGenuineReplySource(row, fromEmail) ? null : signals.replyAt,
         declineDetectedAt: declined ? row.receivedAt : null,
         messageNotes: [vendorNote, row.aiSummary].filter(Boolean).join('\n'),
         nextAction: resolvedNextAction,
