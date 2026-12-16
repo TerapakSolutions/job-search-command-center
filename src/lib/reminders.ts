@@ -205,10 +205,13 @@ export function computeReminders(
     // "I followed up" still restarts the role's clock, but that recruiter is not
     // pinged again until they reply (an email, or a meeting held after the click).
     // Other recruiters on the role stay independent.
+    const repliedSince = (c: Contact) =>
+      !awaitingReplyAfterFollowUp(c) || held.some((at) => at.getTime() > Date.parse(c.followedUpAt ?? ''));
+    const awaited = nudgeable.filter((c) => !repliedSince(c));
+    // Once a recruiter is followed up, the card never comes back naming a
+    // contact you have never been in touch with (no contact date).
     const targets = nudgeable.filter(
-      (c) =>
-        !awaitingReplyAfterFollowUp(c) ||
-        held.some((at) => at.getTime() > Date.parse(c.followedUpAt ?? '')),
+      (c) => repliedSince(c) && (awaited.length === 0 || parseDate(c.lastContactDate) !== null),
     );
 
     if (app.status === 'recruiter_screen' && lastContact && lastTouch && !meetingBooked && targets.length > 0) {

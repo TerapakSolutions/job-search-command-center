@@ -247,8 +247,13 @@ export function aggregateBriefingData(
       const appContacts = userContacts.filter((c) => c.applicationId === app.id);
       // A recruiter you followed up with (Today's "I followed up") is not chased
       // again until they reply, but the follow-up still restarts the role's clock.
+      // Closed, declined and never-contacted threads are not chased (as on Today).
       const someoneToChase = appContacts.some(
-        (c) => !awaitingReplyAfterFollowUp({ followedUpAt: followedUpAt.get(c.id), lastReplyAt: c.lastReplyAt }),
+        (c) =>
+          !c.threadClosedAt &&
+          !c.declineDetectedAt &&
+          parseDate(c.lastContactDate) !== null &&
+          !awaitingReplyAfterFollowUp({ followedUpAt: followedUpAt.get(c.id), lastReplyAt: c.lastReplyAt }),
       );
       const lastContactDates = appContacts
         .map((c) => parseDate(c.lastContactDate))

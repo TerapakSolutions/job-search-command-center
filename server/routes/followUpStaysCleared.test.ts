@@ -6,7 +6,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createContactFromEmail } from '../lib/emailAutomationService.js';
 import { FOLLOW_UP_SUBJECT } from '../lib/followUpState.js';
+import * as engine from '../lib/emailClassificationEngine.js';
+import type { EmailClassificationResult } from '../lib/emailClassificationTypes.js';
 import { persistForwardMetadata } from '../lib/emailClassificationService.js';
+import { processInboundEmail } from '../lib/inboundEmailProcessingService.js';
 import { createSessionToken } from '../lib/session.js';
 import { createTestDb, seedApplication, seedInboundEmail, seedTestUser } from '../lib/testDb.js';
 import {
@@ -22,8 +25,31 @@ import type { Application } from '../../src/types/application.js';
 import type { Contact } from '../../src/types/contact.js';
 
 // The "I followed up" regression, end to end: the click is saved through the API
-// exactly as the store's logFollowUp sends it, state is reloaded from the API, and
-// imported mail runs through the real processing. Every identity is invented.
+// exactly as the store's logFollowUp sends it and state is reloaded from the API.
+// `ingest` sets up the thread with "create contact"; mail after the click goes
+// through the real inbound processing (`receive`), with the LLM label mocked.
+// Every identity is invented.
+
+jest.mock('../lib/emailClassificationEngine.js', () => ({
+  classifyInboundEmailWithLlm: jest.fn(),
+  classifyInboundEmailWithRules: jest.requireActual('../lib/emailClassificationEngine.js')
+    .classifyInboundEmailWithRules,
+}));
+
+/** A label real mail gets that never reaches "create contact" (below 75, not on its list). */
+const followUpRequired: EmailClassificationResult = {
+  classification: 'Follow-up Required',
+  classificationConfidence: 70,
+  companyName: 'Initech',
+  positionTitle: 'Solutions Architect',
+  recruiterName: 'Omar Vance',
+  requiresResponse: false,
+  suggestedAction: null,
+  actionDueAt: null,
+  interviewDetected: false,
+  interviewDatetime: null,
+  aiSummary: null,
+} as unknown as EmailClassificationResult;
 
 const SUBJECT = 'FW: RE: Solutions Architect - Initech - Remote';
 // Mon 11-16 12:00 Pacific.
@@ -43,7 +69,12 @@ const ownNudge = vendorBQuestionForward
 async function setup() {
   const db = createTestDb();
   const userId = seedTestUser(db, { email: SEEKER, name: SEEKER_NAME });
-  const appId = seedApplication(db, userId, { id: 'app-1', company: 'Acme Bank', status: 'recruiter_screen' });
+  const appId = seedApplication(db, userId, {
+    id: 'app-1',
+    company: 'Acme Bank',
+    roleTitle: 'Solutions Architect',
+    status: 'recruiter_screen',
+  });
   const saved = process.env.SESSION_SECRET;
   process.env.SESSION_SECRET = 'test-session-secret-for-follow-up';
   const cookie = `session=${encodeURIComponent(createSessionToken(userId))}`;
@@ -72,6 +103,24 @@ async function setup() {
     persistForwardMetadata(db, id, { subject: SUBJECT, fromEmail: SEEKER, fromName: SEEKER_NAME, textBody });
     createContactFromEmail(db, userId, id, appId);
   };
+  /** Mail arriving after the click, through the real inbound processing. */
+  const receive = async (
+    id: string,
+    textBody: string,
+    receivedAt: string,
+    { fromEmail = SEEKER, toEmail = 'inbox@app.example' } = {},
+  ) => {
+    jest.mocked(engine.classifyInboundEmailWithLlm).mockResolvedValue(followUpRequired);
+    seedInboundEmail(db, {
+      id,
+      fromEmail,
+      toEmail,
+      subject: SUBJECT,
+      receivedAt,
+      payload: JSON.stringify({ TextBody: textBody, FromName: SEEKER_NAME }),
+    });
+    await processInboundEmail(db, id, { userId });
+  };
   /** Today's "Ping recruiter" cards as a fresh page load would compute them. */
   const pings = async (day: string) => {
     const apps = (await call('GET', '/applications')).body as Application[];
@@ -83,7 +132,7 @@ async function setup() {
     await new Promise<void>((r) => server.close(() => r()));
     process.env.SESSION_SECRET = saved;
   };
-  return { db, userId, call, ingest, pings, briefFollowUps, close };
+  return { db, userId, call, ingest, receive, pings, briefFollowUps, close };
 }
 
 /** "I followed up" on Today, saved the way useJobSearchStore.logFollowUp saves it. */
@@ -156,6 +205,78 @@ describe('"I followed up" stays cleared until the recruiter genuinely replies', 
       // Forwarding it again restarts the contact date (11-24), as it did before.
       ctx.ingest('c-reply-1-again', earlierReply, '2026-11-24T15:00:00.000Z');
       expect(await ctx.pings('2026-11-30')).toHaveLength(1);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it('a reply labelled Follow-up Required at 70 (never "create contact") still brings it back', async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      await clickFollowedUp(ctx);
+      await ctx.receive('r-reply-2', vendorBRealReply, '2026-11-23T17:45:00.000Z');
+      const [omar] = ((await ctx.call('GET', '/contacts')).body as Contact[]).filter((c) => c.email === VENDOR_B);
+      expect(Date.parse(omar.lastReplyAt ?? '')).toBe(Date.parse('2026-11-23T17:42:00.000Z'));
+      // Their reply restarts the clock: quiet for 3 business days, then a nudge.
+      expect(await ctx.pings('2026-11-25')).toEqual([]);
+      expect(await ctx.pings('2026-11-26')).toHaveLength(1);
+      expect(ctx.briefFollowUps('2026-11-26')).toHaveLength(1);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it('through the real processing, a bulk re-send still does not bring it back', async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      await clickFollowedUp(ctx);
+      await ctx.receive('r-resend', vendorBMassResend, '2026-11-23T17:45:00.000Z');
+      expect(await ctx.pings('2026-12-15')).toEqual([]);
+      expect(ctx.briefFollowUps('2026-12-15')).toEqual([]);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it('the earlier reply re-forwarded from another of your addresses does not bring it back', async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      await clickFollowedUp(ctx);
+      // From another address of yours, with your main address in To (that is
+      // how it is known to be yours).
+      await ctx.receive('r-alias', earlierReply, '2026-11-24T15:00:00.000Z', {
+        fromEmail: 'jordan.alt@seeker-mail.example',
+        toEmail: `inbox@app.example, ${SEEKER}`,
+      });
+      const [omar] = ((await ctx.call('GET', '/contacts')).body as Contact[]).filter((c) => c.email === VENDOR_B);
+      expect(Date.parse(omar.lastReplyAt ?? '')).toBe(Date.parse('2026-11-13T18:05:00.000Z'));
+      expect(await ctx.pings('2026-12-15')).toEqual([]);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it('a closed thread on the role is not someone to chase in the brief either', async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      const { contacts } = await import('../db/schema.js');
+      ctx.db
+        .insert(contacts)
+        .values({
+          id: 'c-closed-vendor',
+          userId: ctx.userId,
+          applicationId: 'app-1',
+          name: 'Rae Moss',
+          email: 'rae.moss@vendor-c.example',
+          lastContactDate: '2026-11-02',
+          threadClosedAt: '2026-11-03T00:00:00.000Z',
+          createdAt: '2026-11-02T00:00:00.000Z',
+          updatedAt: '2026-11-02T00:00:00.000Z',
+        })
+        .run();
+      await clickFollowedUp(ctx);
+      expect(await ctx.pings('2026-12-15')).toEqual([]);
+      expect(ctx.briefFollowUps('2026-12-15')).toEqual([]);
     } finally {
       await ctx.close();
     }

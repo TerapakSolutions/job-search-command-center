@@ -665,9 +665,10 @@ function threadSignals(db: Db, userId: string, row: typeof inboundEmails.$inferS
     // This email's own logged copies.
     ownCommunicationIds: audits.flatMap((a) => a.changes.communicationId ?? []),
     touchedAt: byAccountHolder && sentAt && sentAt <= row.receivedAt ? sentAt : row.receivedAt,
-    // When the recruiter sent the reply you forwarded, not when you forwarded
-    // it: forwarding an old reply again must not clear "I followed up".
-    replyAt: forwardedByYou && sentAt && sentAt <= row.receivedAt ? sentAt : row.receivedAt,
+    // When the recruiter sent a forwarded reply, not when it was forwarded (from
+    // any of your addresses): forwarding an old reply again must not clear
+    // "I followed up".
+    replyAt: (forwardedByYou || row.isForwarded) && sentAt && sentAt <= row.receivedAt ? sentAt : row.receivedAt,
     // Whether this email was already applied can't be told.
     historyUnreadable: audits.some((a) => a.unreadable),
     writtenByYou,
@@ -751,17 +752,29 @@ function threadContact(
     .all()
     .filter((r) => r.contact.email.trim().toLowerCase() === address);
   if (!rows.some((r) => relevant(r.contact))) return null;
-  const matches = analyzeEmailAutomation(db, userId, row.id)?.matches;
-  // The application you linked by hand wins.
-  if (matches?.linkedApplicationId) {
-    return rows.find((r) => r.contact.applicationId === matches.linkedApplicationId)?.contact ?? null;
-  }
+  // The application you linked by hand wins (as in the matcher: one of this
+  // user's applications only).
+  const link = db
+    .select({ applicationId: emailApplicationLinks.applicationId })
+    .from(emailApplicationLinks)
+    .innerJoin(applications, eq(applications.id, emailApplicationLinks.applicationId))
+    .where(
+      and(
+        eq(emailApplicationLinks.userId, userId),
+        eq(emailApplicationLinks.inboundEmailId, row.id),
+        eq(applications.userId, userId),
+      ),
+    )
+    .get();
+  if (link) return rows.find((r) => r.contact.applicationId === link.applicationId)?.contact ?? null;
   const role = row.positionTitle;
   const candidates = rows.filter(
     (r) =>
       !role || isUnknownRole(role) || isUnknownRole(r.roleTitle) || roleMatchScore(role, r.roleTitle) > 0,
   );
   if (candidates.length === 1) return candidates[0].contact;
+  // Matching is costly; only an ambiguous address needs it.
+  const matches = analyzeEmailAutomation(db, userId, row.id)?.matches;
   if (!matches?.bestMatch || matches.requiresManualSelection) return null;
   return candidates.find((r) => r.contact.applicationId === matches.bestMatch?.applicationId)?.contact ?? null;
 }
@@ -784,9 +797,11 @@ export function applyThreadSignals(
   const timestamp = nowIso();
   if (!signals.writtenByYou) {
     const sender = (row.originalSenderEmail ?? row.fromEmail).trim().toLowerCase();
-    const contact = threadContact(db, userId, row, sender, (c) => reopenChange(c, row, false) !== null);
-    const reopen = contact && reopenChange(contact, row, false);
-    if (contact && reopen && !isBulkResend(db, userId, row, contact.id, signals.ownCommunicationIds)) {
+    // Any genuine reply, whatever its label or confidence: it restarts the clock
+    // and clears "I followed up". A bulk re-send does neither.
+    const contact = threadContact(db, userId, row, sender);
+    if (contact && !isBulkResend(db, userId, row, contact.id, signals.ownCommunicationIds)) {
+      const reopen = reopenChange(contact, row, false);
       db.update(contacts)
         .set({
           ...reopen,

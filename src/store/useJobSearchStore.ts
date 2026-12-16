@@ -272,13 +272,14 @@ const storeCreator = (
     const contact = get().contacts.find((c) => c.id === contactId);
     if (!contact) return;
     const lastContactDate = followedUpContactDate(contact.lastContactDate, now);
-    if (lastContactDate) get().updateContact(contactId, { lastContactDate });
     // Local only (the server derives it from the activity logged below), so an
-    // open tab keeps the card cleared without a reload.
+    // open tab keeps the card cleared without a reload. Set first, so a failed
+    // contact save's rollback keeps it.
     const followedUpAt = now.toISOString();
     set((state) => ({
       contacts: state.contacts.map((c) => (c.id === contactId ? { ...c, followedUpAt } : c)),
     }));
+    if (lastContactDate) get().updateContact(contactId, { lastContactDate });
     if (!isDemoMode() && contact.applicationId) {
       communicationsApi
         .create({

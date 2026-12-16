@@ -130,6 +130,12 @@ describe('"I followed up" is cleared until a genuine reply', () => {
     expect(types('2026-12-15', [app({ agency: 'Talent C' })], [lena, client])).toEqual([]);
   });
 
+  it('after a follow-up, the card does not come back naming a contact you never spoke to', () => {
+    const a = contact({ lastContactDate: '2026-11-19', followedUpAt: '2026-11-19T19:08:00.000Z' });
+    const manager = contact({ id: 'c-2', name: 'Pat Reyes', email: 'pat.reyes@client.example', lastContactDate: null });
+    expect(types('2026-12-15', [app()], [a, manager])).toEqual([]);
+  });
+
   it('a held meeting after the follow-up counts as their reply', () => {
     const a = contact({ lastContactDate: '2026-11-19', followedUpAt: '2026-11-19T19:08:00.000Z' });
     const call = { id: 'i-1', applicationId: 'app-1', scheduledAt: '2026-11-23T18:00:00.000Z' } as Interview;

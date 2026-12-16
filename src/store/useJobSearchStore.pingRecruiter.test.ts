@@ -84,6 +84,16 @@ describe('"I followed up"', () => {
     const later = computeReminders([screening], useJobSearchStore.getState().contacts, new Date('2026-12-15T12:00:00'));
     expect(later).toEqual([]);
   });
+
+  it('keeps the local follow-up when the contact save fails', async () => {
+    mockApiRequest.mockImplementation((url: string) =>
+      url.startsWith('/contacts') ? Promise.reject(new Error('offline')) : Promise.resolve({}),
+    );
+    const now = new Date('2026-11-24T12:00:00');
+    useJobSearchStore.getState().logFollowUp('c-1', now);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(useJobSearchStore.getState().contacts[0].followedUpAt).toBe(now.toISOString());
+  });
 });
 
 describe('"Close thread"', () => {
