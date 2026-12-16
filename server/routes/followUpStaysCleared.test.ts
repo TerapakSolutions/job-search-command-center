@@ -1,0 +1,229 @@
+/** @jest-environment node */
+import http from 'node:http';
+import { createApp } from '../app.js';
+import { aggregateBriefingData } from '../lib/briefingAggregator.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createContactFromEmail } from '../lib/emailAutomationService.js';
+import { FOLLOW_UP_SUBJECT } from '../lib/followUpState.js';
+import { persistForwardMetadata } from '../lib/emailClassificationService.js';
+import { createSessionToken } from '../lib/session.js';
+import { createTestDb, seedApplication, seedInboundEmail, seedTestUser } from '../lib/testDb.js';
+import {
+  SEEKER,
+  SEEKER_NAME,
+  VENDOR_B,
+  vendorBMassResend,
+  vendorBQuestionForward,
+  vendorBRealReply,
+} from '../lib/__fixtures__/pingRecruiterThreads.js';
+import { computeReminders } from '../../src/lib/reminders.js';
+import type { Application } from '../../src/types/application.js';
+import type { Contact } from '../../src/types/contact.js';
+
+// The "I followed up" regression, end to end: the click is saved through the API
+// exactly as the store's logFollowUp sends it, state is reloaded from the API, and
+// imported mail runs through the real processing. Every identity is invented.
+
+const SUBJECT = 'FW: RE: Solutions Architect - Initech - Remote';
+// Mon 11-16 12:00 Pacific.
+const CLICK = '2026-11-16T20:00:00.000Z';
+const at = (day: string) => new Date(`${day}T12:00:00-08:00`);
+
+/** An earlier reply from Omar (Fri 11-13 10:05 AM), forwarded by the seeker. */
+const earlierReply = vendorBRealReply
+  .replace('Monday, November 23, 2026 9:42 AM', 'Friday, November 13, 2026 10:05 AM')
+  .replace('Yes, fully remote, 12 months with a likely extension.', 'Remote, yes. Let me check the length.');
+
+/** The seeker's own later message to Omar (Wed 11-18), not a reply from him. */
+const ownNudge = vendorBQuestionForward
+  .replace('Friday, November 13, 2026 8:51 AM', 'Wednesday, November 18, 2026 8:30 AM')
+  .replace('Before you submit me: is this role fully remote, and what is the contract length?', 'Any news on the contract length?');
+
+async function setup() {
+  const db = createTestDb();
+  const userId = seedTestUser(db, { email: SEEKER, name: SEEKER_NAME });
+  const appId = seedApplication(db, userId, { id: 'app-1', company: 'Acme Bank', status: 'recruiter_screen' });
+  const saved = process.env.SESSION_SECRET;
+  process.env.SESSION_SECRET = 'test-session-secret-for-follow-up';
+  const cookie = `session=${encodeURIComponent(createSessionToken(userId))}`;
+  const server = http.createServer(createApp(db));
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const { port } = server.address() as { port: number };
+  const call = async (method: string, path: string, body?: unknown) => {
+    const res = await fetch(`http://127.0.0.1:${port}/api${path}`, {
+      method,
+      headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: (await res.json()) as unknown };
+  };
+  const ingest = (id: string, textBody: string, receivedAt: string) => {
+    seedInboundEmail(db, {
+      id,
+      fromEmail: SEEKER,
+      toEmail: 'inbox@app.example',
+      subject: SUBJECT,
+      receivedAt,
+      payload: JSON.stringify({ TextBody: textBody, FromName: SEEKER_NAME }),
+      classification: 'Other',
+      classificationConfidence: 85,
+    });
+    persistForwardMetadata(db, id, { subject: SUBJECT, fromEmail: SEEKER, fromName: SEEKER_NAME, textBody });
+    createContactFromEmail(db, userId, id, appId);
+  };
+  /** Today's "Ping recruiter" cards as a fresh page load would compute them. */
+  const pings = async (day: string) => {
+    const apps = (await call('GET', '/applications')).body as Application[];
+    const contacts = (await call('GET', '/contacts')).body as Contact[];
+    return computeReminders(apps, contacts, at(day)).filter((r) => r.type === 'recruiter_no_reply');
+  };
+  const briefFollowUps = (day: string) => aggregateBriefingData(db, userId, at(day)).followUpNeeded;
+  const close = async () => {
+    await new Promise<void>((r) => server.close(() => r()));
+    process.env.SESSION_SECRET = saved;
+  };
+  return { db, userId, call, ingest, pings, briefFollowUps, close };
+}
+
+/** "I followed up" on Today, saved the way useJobSearchStore.logFollowUp saves it. */
+async function clickFollowedUp(ctx: Awaited<ReturnType<typeof setup>>) {
+  const [omar] = ((await ctx.call('GET', '/contacts')).body as Contact[]).filter((c) => c.email === VENDOR_B);
+  expect((await ctx.call('PUT', `/contacts/${omar.id}`, { lastContactDate: '2026-11-16' })).status).toBe(200);
+  const logged = await ctx.call('POST', '/communications', {
+    applicationId: 'app-1',
+    contactId: omar.id,
+    channel: 'email',
+    direction: 'outbound',
+    subject: FOLLOW_UP_SUBJECT,
+    body: '',
+    occurredAt: CLICK,
+  });
+  expect(logged.status).toBe(201);
+  return omar.id;
+}
+
+/** Omar's thread before the click: your question 11-13, his reply 11-13. */
+async function threadBeforeClick() {
+  const ctx = await setup();
+  ctx.ingest('c-question', vendorBQuestionForward, '2026-11-13T16:52:00.000Z');
+  ctx.ingest('c-reply-1', earlierReply, '2026-11-13T18:10:00.000Z');
+  expect(await ctx.pings('2026-11-18')).toHaveLength(1);
+  return ctx;
+}
+
+it('the server reads the same follow-up subject the store writes', () => {
+  const store = fs.readFileSync(path.join(process.cwd(), 'src', 'store', 'useJobSearchStore.ts'), 'utf8');
+  expect(store).toContain(`subject: '${FOLLOW_UP_SUBJECT}',`);
+});
+
+describe('"I followed up" stays cleared until the recruiter genuinely replies', () => {
+  it('reloaded from the API, the card is gone and stays gone past 3 business days with no reply', async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      await clickFollowedUp(ctx);
+      const [omar] = ((await ctx.call('GET', '/contacts')).body as Contact[]).filter((c) => c.email === VENDOR_B);
+      expect(omar.followedUpAt).toBe(CLICK);
+      expect(Date.parse(omar.lastReplyAt ?? '')).toBe(Date.parse('2026-11-13T18:05:00.000Z'));
+      for (const day of ['2026-11-16', '2026-11-19', '2026-11-20', '2026-11-27', '2026-12-15']) {
+        expect({ day, pings: await ctx.pings(day) }).toEqual({ day, pings: [] });
+        expect({ day, brief: ctx.briefFollowUps(day) }).toEqual({ day, brief: [] });
+      }
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it('a genuine reply after the click brings it back 3 business days later', async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      await clickFollowedUp(ctx);
+      ctx.ingest('c-reply-2', vendorBRealReply, '2026-11-23T17:45:00.000Z');
+      expect(await ctx.pings('2026-11-25')).toEqual([]);
+      const [card] = await ctx.pings('2026-11-26');
+      expect(card?.title).toBe('Ping recruiter: Acme Bank');
+      expect(ctx.briefFollowUps('2026-11-26')).toHaveLength(1);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it('re-processing an older reply after a new one does not hide the card again', async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      await clickFollowedUp(ctx);
+      ctx.ingest('c-reply-2', vendorBRealReply, '2026-11-23T17:45:00.000Z');
+      // Forwarding it again restarts the contact date (11-24), as it did before.
+      ctx.ingest('c-reply-1-again', earlierReply, '2026-11-24T15:00:00.000Z');
+      expect(await ctx.pings('2026-11-30')).toHaveLength(1);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it('a bulk re-send (you in Bcc, same job) does not bring it back', async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      await clickFollowedUp(ctx);
+      ctx.ingest('c-resend', vendorBMassResend, '2026-11-23T17:45:00.000Z');
+      expect(await ctx.pings('2026-12-15')).toEqual([]);
+      expect(ctx.briefFollowUps('2026-12-15')).toEqual([]);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it('a duplicate import of the earlier reply does not bring it back', async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      await clickFollowedUp(ctx);
+      ctx.ingest('c-reply-1-again', earlierReply, '2026-11-24T15:00:00.000Z');
+      expect(await ctx.pings('2026-12-15')).toEqual([]);
+      expect(ctx.briefFollowUps('2026-12-15')).toEqual([]);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it('your own later message to the recruiter does not bring it back', async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      await clickFollowedUp(ctx);
+      ctx.ingest('c-own-nudge', ownNudge, '2026-11-18T16:35:00.000Z');
+      expect(await ctx.pings('2026-12-15')).toEqual([]);
+      expect(ctx.briefFollowUps('2026-12-15')).toEqual([]);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  it("another user's follow-up for the same contact id clears nothing", async () => {
+    const ctx = await threadBeforeClick();
+    try {
+      const [omar] = ((await ctx.call('GET', '/contacts')).body as Contact[]).filter((c) => c.email === VENDOR_B);
+      const otherUser = seedTestUser(ctx.db, { id: 'user-other', email: 'quill.ash@example.test', name: 'Quill Ash' });
+      const { communications } = await import('../db/schema.js');
+      ctx.db
+        .insert(communications)
+        .values({
+          id: 'other-user-follow-up',
+          userId: otherUser,
+          applicationId: 'app-1',
+          contactId: omar.id,
+          channel: 'email',
+          direction: 'outbound',
+          subject: FOLLOW_UP_SUBJECT,
+          body: '',
+          occurredAt: CLICK,
+          createdAt: CLICK,
+          updatedAt: CLICK,
+        })
+        .run();
+      const [reloaded] = ((await ctx.call('GET', '/contacts')).body as Contact[]).filter((c) => c.email === VENDOR_B);
+      expect(reloaded.followedUpAt ?? null).toBeNull();
+      expect(await ctx.pings('2026-11-19')).toHaveLength(1);
+    } finally {
+      await ctx.close();
+    }
+  });
+});

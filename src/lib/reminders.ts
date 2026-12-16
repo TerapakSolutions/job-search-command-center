@@ -92,6 +92,19 @@ function vendorLabel(app: Application, contact: Contact): string {
   return contact.email.split('@')[1]?.trim() || contact.name;
 }
 
+/**
+ * True while "I followed up" is the newest word on this thread: nothing to
+ * chase until the recruiter genuinely replies after it (a bulk re-send, a
+ * duplicate import or your own mail doesn't count; see the server's
+ * followUpState). Never inferred from the contact date alone.
+ */
+export function awaitingReplyAfterFollowUp(contact: Contact): boolean {
+  const followedUp = Date.parse(contact.followedUpAt ?? '');
+  if (Number.isNaN(followedUp)) return false;
+  const replied = Date.parse(contact.lastReplyAt ?? '');
+  return Number.isNaN(replied) || replied <= followedUp;
+}
+
 function localDay(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
@@ -177,7 +190,11 @@ export function computeReminders(
       });
     }
 
-    const { targets, clock } = nudgeContacts(app, allAppContacts);
+    // Other recruiters on the role stay independent of one you followed up with.
+    const { targets, clock } = nudgeContacts(
+      app,
+      allAppContacts.filter((c) => !awaitingReplyAfterFollowUp(c)),
+    );
     const lastContact = latestContactDate(clock);
 
     // No reminders for a plain application (applied, waiting): there is

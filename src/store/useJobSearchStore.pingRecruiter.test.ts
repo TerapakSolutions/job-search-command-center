@@ -1,6 +1,8 @@
 /** @jest-environment jsdom */
 import { useJobSearchStore } from './useJobSearchStore';
+import type { Application } from '../types/application';
 import type { Contact } from '../types/contact';
+import { computeReminders } from '../lib/reminders';
 
 // API mode: every write goes through apiRequest, captured here.
 jest.mock('../api/persistence', () => ({
@@ -68,6 +70,19 @@ describe('"I followed up"', () => {
         },
       ],
     ]);
+  });
+
+  it('keeps the card cleared in the open tab, past 3 business days, without a reload', () => {
+    const screening = { id: 'app-1', company: 'Acme Bank', status: 'recruiter_screen', createdAt: '2026-10-01T00:00:00.000Z' } as Application;
+    useJobSearchStore.setState({ applications: [screening] });
+    const before = computeReminders([screening], useJobSearchStore.getState().contacts, new Date('2026-11-24T12:00:00'));
+    expect(before.map((r) => r.type)).toEqual(['recruiter_no_reply']);
+
+    const now = new Date('2026-11-24T12:00:00');
+    useJobSearchStore.getState().logFollowUp('c-1', now);
+    expect(useJobSearchStore.getState().contacts[0].followedUpAt).toBe(now.toISOString());
+    const later = computeReminders([screening], useJobSearchStore.getState().contacts, new Date('2026-12-15T12:00:00'));
+    expect(later).toEqual([]);
   });
 });
 

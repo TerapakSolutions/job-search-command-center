@@ -42,6 +42,7 @@ import {
 } from './emailForwardedParser.js';
 import { saysSubmittedElsewhere } from './emailClassificationEngine.js';
 import { isBulkResendNotReply, isOutboundDecline } from './pingRecruiterSignals.js';
+import { laterReply } from './followUpState.js';
 import {
   buildPipelineUpdateProposal,
   isForwardTransition,
@@ -627,8 +628,8 @@ function threadSignals(db: Db, userId: string, row: typeof inboundEmails.$inferS
   });
   const { userEmail } = getUserEmailContext(db, userId);
   const writtenByYou = forwardMetadata.topMessageFromForwarder;
-  const byAccountHolder =
-    writtenByYou && userEmail !== '' && row.fromEmail.trim().toLowerCase() === userEmail;
+  const forwardedByYou = userEmail !== '' && row.fromEmail.trim().toLowerCase() === userEmail;
+  const byAccountHolder = writtenByYou && forwardedByYou;
   const top = (forwardMetadata.originalBody ?? '').trim();
   const own = ownWords(top);
   // The day you SENT it, not the day you forwarded it. Outlook's "Sent:" has no
@@ -664,6 +665,9 @@ function threadSignals(db: Db, userId: string, row: typeof inboundEmails.$inferS
     // This email's own logged copies.
     ownCommunicationIds: audits.flatMap((a) => a.changes.communicationId ?? []),
     touchedAt: byAccountHolder && sentAt && sentAt <= row.receivedAt ? sentAt : row.receivedAt,
+    // When the recruiter sent the reply you forwarded, not when you forwarded
+    // it: forwarding an old reply again must not clear "I followed up".
+    replyAt: forwardedByYou && sentAt && sentAt <= row.receivedAt ? sentAt : row.receivedAt,
     // Whether this email was already applied can't be told.
     historyUnreadable: audits.some((a) => a.unreadable),
     writtenByYou,
@@ -784,7 +788,12 @@ export function applyThreadSignals(
     const reopen = contact && reopenChange(contact, row, false);
     if (contact && reopen && !isBulkResend(db, userId, row, contact.id, signals.ownCommunicationIds)) {
       db.update(contacts)
-        .set({ ...reopen, lastContactDate: laterDay(contact, signals.touchedAt), updatedAt: timestamp })
+        .set({
+          ...reopen,
+          lastContactDate: laterDay(contact, signals.touchedAt),
+          lastReplyAt: laterReply(contact.lastReplyAt, signals.replyAt),
+          updatedAt: timestamp,
+        })
         .where(and(eq(contacts.id, contact.id), eq(contacts.userId, userId)))
         .run();
     }
@@ -967,6 +976,12 @@ export function createContactFromEmail(
         lastContactDate: bulkResend
           ? existing.lastContactDate
           : laterDay(existing, signals.touchedAt),
+        // Only a genuine reply clears "I followed up": not a bulk re-send, not
+        // your own mail, and never moved back by re-processing older mail.
+        lastReplyAt:
+          bulkResend || signals.writtenByYou
+            ? existing.lastReplyAt
+            : laterReply(existing.lastReplyAt, signals.replyAt),
         declineDetectedAt: declined ? row.receivedAt : existing.declineDetectedAt,
         ...(bulkResend ? {} : reopenChange(existing, row, signals.writtenByYou)),
         messageNotes: [
@@ -1020,6 +1035,7 @@ export function createContactFromEmail(
         company,
         source: row.fromEmail.includes('linkedin') ? 'linkedin' : 'email',
         lastContactDate: pacificDay(new Date(signals.touchedAt)),
+        lastReplyAt: signals.writtenByYou ? null : signals.replyAt,
         declineDetectedAt: declined ? row.receivedAt : null,
         messageNotes: [vendorNote, row.aiSummary].filter(Boolean).join('\n'),
         nextAction: resolvedNextAction,

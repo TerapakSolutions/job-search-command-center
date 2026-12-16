@@ -67,25 +67,64 @@ describe('AC1: "I followed up" restarts the clock', () => {
     expect(followedUpContactDate('2026-11-24', at('2026-11-24'))).toBeNull();
   });
 
-  it('removes the nudge, which returns only 3 business days after the click', () => {
+  it('removes the nudge, and it stays gone past 3 business days with no reply', () => {
     const clicked = followedUpContactDate('2026-11-10', at('2026-11-24'))!;
-    const after = [contact({ lastContactDate: clicked })];
+    const after = [contact({ lastContactDate: clicked, followedUpAt: '2026-11-24T20:00:00.000Z' })];
     expect(types('2026-11-24', [app()], after)).toEqual([]);
     expect(types('2026-11-26', [app()], after)).toEqual([]);
-    // Holidays count as business days (see dates.ts): Tue + Wed, Thanksgiving, Fri = 3.
-    expect(types('2026-11-27', [app()], after)).toEqual(['recruiter_no_reply']);
+    // Was the rearm day (Tue + Wed, Thanksgiving, Fri = 3); now quiet until they reply.
+    expect(types('2026-11-27', [app()], after)).toEqual([]);
+    expect(types('2026-12-15', [app()], after)).toEqual([]);
   });
 });
 
 describe('Fixture A: a follow-up sent by direct reply, logged with "I followed up"', () => {
-  it('11-11 inbound, click 11-19 19:08Z: quiet 11-20 and 11-23, nudges again Mon 11-24', () => {
+  it('11-11 inbound, click 11-19 19:08Z: quiet 11-20, 11-23 and Mon 11-24 too', () => {
     const clicked = followedUpContactDate('2026-11-11', new Date('2026-11-19T19:08:00.000Z'));
     expect(clicked).toBe('2026-11-19');
-    const cs = [contact({ lastContactDate: clicked })];
+    const cs = [contact({ lastContactDate: clicked, followedUpAt: '2026-11-19T19:08:00.000Z', lastReplyAt: '2026-11-11T17:00:00.000Z' })];
     expect(types('2026-11-20', [app()], cs)).toEqual([]);
     expect(types('2026-11-23', [app()], cs)).toEqual([]);
-    // Correct under N=3: 3 business days after the follow-up.
-    expect(types('2026-11-24', [app()], cs)).toEqual(['recruiter_no_reply']);
+    expect(types('2026-11-24', [app()], cs)).toEqual([]);
+  });
+});
+
+describe('"I followed up" is cleared until a genuine reply', () => {
+  const followedUp = { lastContactDate: '2026-11-19', followedUpAt: '2026-11-19T19:08:00.000Z' };
+
+  it('a reply after the click restarts the clock: 3 business days later it nudges again', () => {
+    const cs = [contact({ ...followedUp, lastContactDate: '2026-11-20', lastReplyAt: '2026-11-20T17:45:00.000Z' })];
+    expect(types('2026-11-24', [app()], cs)).toEqual([]);
+    expect(types('2026-11-25', [app()], cs)).toEqual(['recruiter_no_reply']);
+  });
+
+  it('a reply from before the click does not bring it back', () => {
+    const cs = [contact({ ...followedUp, lastReplyAt: '2026-11-19T19:07:59.000Z' })];
+    expect(types('2026-12-15', [app()], cs)).toEqual([]);
+  });
+
+  it('times are compared as instants, not as text', () => {
+    // 11-19 12:30 Pacific is 20:30Z, after the 19:08Z click.
+    const cs = [contact({ ...followedUp, lastContactDate: '2026-11-19', lastReplyAt: '2026-11-19T12:30:00-08:00' })];
+    expect(types('2026-11-25', [app()], cs)).toEqual(['recruiter_no_reply']);
+  });
+
+  it('another recruiter on the same role is not cleared by this one', () => {
+    const other = contact({ id: 'c-2', name: 'Omar Vance', email: 'omar.vance@vendor-b.example', lastContactDate: '2026-11-10' });
+    const [r] = computeReminders([app()], [contact(followedUp), other], at('2026-12-15'));
+    expect(r?.type).toBe('recruiter_no_reply');
+    expect(r?.contactId).toBe('c-2');
+  });
+
+  it('another application is not cleared by this one', () => {
+    const otherApp = app({ id: 'app-2', company: 'Globex Insurance' });
+    const otherContact = contact({ id: 'c-2', applicationId: 'app-2' });
+    const reminders = computeReminders([app(), otherApp], [contact(followedUp), otherContact], at('2026-12-15'));
+    expect(reminders.map((r) => r.applicationId)).toEqual(['app-2']);
+  });
+
+  it('a contact date alone, with no follow-up logged, still nudges (no inference from the date)', () => {
+    expect(types('2026-11-24', [app()], [contact({ lastContactDate: '2026-11-19' })])).toEqual(['recruiter_no_reply']);
   });
 });
 

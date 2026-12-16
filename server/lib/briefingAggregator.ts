@@ -17,6 +17,7 @@ import {
   inboundEmailBelongsToUser,
   isInboundEmailDeleted,
 } from './inboundEmailService.js';
+import { awaitingReplyAfterFollowUp, followedUpAtByContact } from './followUpState.js';
 
 const ACTIVE_STATUSES = new Set([
   'saved',
@@ -137,6 +138,7 @@ export function aggregateBriefingData(
     .from(contacts)
     .where(eq(contacts.userId, userId))
     .all();
+  const followedUpAt = followedUpAtByContact(db, userId);
 
   const comms = db
     .select()
@@ -242,7 +244,13 @@ export function aggregateBriefingData(
         roleTitle: string;
         reason: string;
       }[] = [];
-      const appContacts = userContacts.filter((c) => c.applicationId === app.id);
+      // A recruiter you followed up with (Today's "I followed up") is not chased
+      // again until they reply; the same rule as Today's "Ping recruiter".
+      const appContacts = userContacts.filter(
+        (c) =>
+          c.applicationId === app.id &&
+          !awaitingReplyAfterFollowUp({ followedUpAt: followedUpAt.get(c.id), lastReplyAt: c.lastReplyAt }),
+      );
       const lastContactDates = appContacts
         .map((c) => parseDate(c.lastContactDate))
         .filter((d): d is Date => d !== null);
