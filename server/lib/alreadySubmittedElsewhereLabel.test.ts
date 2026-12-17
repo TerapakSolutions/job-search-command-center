@@ -23,7 +23,7 @@ const { classifyInboundEmailWithRules } = jest.requireActual<typeof engine>(
   './emailClassificationEngine.js',
 );
 
-const FORWARDER = 'steve@terapak.com';
+const FORWARDER = 'jordan@seeker.example';
 const LABEL = 'Already Submitted Elsewhere';
 
 function llmResult(overrides: Partial<EmailClassificationResult>): EmailClassificationResult {
@@ -47,7 +47,7 @@ const classify = () =>
   classifyEmailContent({
     subject: ALREADY_SUBMITTED_SUBJECT,
     fromEmail: FORWARDER,
-    fromName: 'Steve Terapak',
+    fromName: 'Jordan Avery',
     textBody: outlookAlreadySubmittedElsewhere,
   });
 
@@ -120,7 +120,7 @@ describe('the forwarder telling a second vendor they are already submitted', () 
       toEmail: 'jobinfo@jobs.example',
       subject: ALREADY_SUBMITTED_SUBJECT,
       payload: JSON.stringify({
-        FromName: 'Steve Terapak',
+        FromName: 'Jordan Avery',
         TextBody: outlookAlreadySubmittedElsewhere,
       }),
     });
@@ -175,7 +175,7 @@ describe('controls', () => {
     const result = await classifyEmailContent({
       subject: ALREADY_SUBMITTED_SUBJECT,
       fromEmail: FORWARDER,
-      fromName: 'Steve Terapak',
+      fromName: 'Jordan Avery',
       textBody: outlookAlreadySubmittedElsewhere.replace(
         SENTENCE,
         "Please don't submit my profile until we confirm the rate.",
@@ -190,7 +190,7 @@ describe('controls', () => {
     const result = await classifyEmailContent({
       subject: 'Solution Architect update',
       fromEmail: 'priya.nair@vendortwo.example',
-      textBody: 'Hi Steve, I have already submitted your profile to the client. I will update you soon.',
+      textBody: 'Hi Jordan, I have already submitted your profile to the client. I will update you soon.',
     });
     expect(result.classification).not.toBe(LABEL);
   });
@@ -241,7 +241,7 @@ describe('email detail: who the forward was written by', () => {
       fromEmail: FORWARDER,
       toEmail: 'jobinfo@jobs.example',
       subject: ALREADY_SUBMITTED_SUBJECT,
-      payload: JSON.stringify({ FromName: 'Steve Terapak', TextBody: outlookAlreadySubmittedElsewhere }),
+      payload: JSON.stringify({ FromName: 'Jordan Avery', TextBody: outlookAlreadySubmittedElsewhere }),
     });
     db.update(inboundEmails).set({ isForwarded: true }).where(eq(inboundEmails.id, id)).run();
     expect(getInboundEmailDetailForUser(db, userId, id)?.forwarded.writtenByYou).toBe(true);
@@ -260,7 +260,7 @@ describe('email detail: who the forward was written by', () => {
       toEmail: 'jobinfo@jobs.example',
       subject: ALREADY_SUBMITTED_SUBJECT,
       payload: JSON.stringify({
-        FromName: 'Steve Terapak',
+        FromName: 'Jordan Avery',
         TextBody: `________________________________\n${inbound}`,
       }),
     });

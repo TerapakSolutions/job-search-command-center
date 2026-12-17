@@ -19,7 +19,7 @@ const { classifyInboundEmailWithRules } = jest.requireActual<typeof engine>(
 );
 
 const SUBJECT = 'FW: Solution Architect !! Location:  Example City !!';
-const FORWARDER = 'steve@terapak.com';
+const FORWARDER = 'jordan@seeker.example';
 const AGREEMENT =
   "Thanks for confirming. I'm open to moving forward at the confirmed rate. My updated resume, aligned to the job description, is attached.";
 
@@ -117,7 +117,7 @@ describe('controls', () => {
       subject: 'Right to represent: Solution Architect',
       fromEmail: 'ravi.kumar@acmestaffing.example',
       textBody:
-        'Hi Steve, please confirm you are open to moving forward and give us the right to represent you for this role.',
+        'Hi Jordan, please confirm you are open to moving forward and give us the right to represent you for this role.',
     });
     expect(result.classification).not.toBe('Agreed to Submission');
     expect(mockLlm.mock.calls[0][0].writtenByCandidate).toBeFalsy();

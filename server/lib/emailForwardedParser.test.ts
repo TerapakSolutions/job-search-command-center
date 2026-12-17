@@ -15,13 +15,13 @@ See below.
 From: Workday Notifications <noreply@myworkday.com>
 Date: Mon, Jul 1, 2026 at 9:00 AM
 Subject: Thank You for Your Application!
-To: steve@terapak.com
+To: jordan@seeker.example
 
 Thank you for your application to Software Engineer at PwC.`;
 
     const result = parseForwardedEmail(
       'Fwd: Thank You for Your Application!',
-      'steve@terapak.com',
+      'jordan@seeker.example',
       textBody,
     );
 
@@ -35,14 +35,14 @@ Thank you for your application to Software Engineer at PwC.`;
   it('extracts Outlook-style forwarded headers', () => {
     const textBody = `From: TELUS Careers <careers@telus.com>
 Sent: Monday, July 1, 2026 10:15 AM
-To: steve@terapak.com
+To: jordan@seeker.example
 Subject: Application received
 
 We received your application.`;
 
     const result = parseForwardedEmail(
       'FW: Application received',
-      'steve@terapak.com',
+      'jordan@seeker.example',
       textBody,
     );
 
@@ -62,7 +62,7 @@ Your interview with Pathstream for the Engineering Manager position is confirmed
 
     const result = parseForwardedEmail(
       'Fwd: Pathstream | Interview Confirmation for Engineering Manager',
-      'steve@terapak.com',
+      'jordan@seeker.example',
       textBody,
     );
 
@@ -83,13 +83,13 @@ describe('classificationInputFromEmail', () => {
 From: Omada Health <no-reply@omadahealth.com>
 Date: Tue, Jul 1, 2026 at 8:00 AM
 Subject: Confirming your application
-To: steve@terapak.com
+To: jordan@seeker.example
 
 Confirming your application for Product Manager.`;
 
     const input = classificationInputFromEmail({
       subject: 'Fwd: Confirming your application',
-      fromEmail: 'steve@terapak.com',
+      fromEmail: 'jordan@seeker.example',
       textBody,
     });
 
@@ -115,13 +115,13 @@ describe('classifyInboundEmailWithRules forwarded confirmations', () => {
     const textBody = `---------- Forwarded message ---------
 From: Greenhouse <noreply@greenhouse.io>
 Subject: Application confirmation
-To: steve@terapak.com
+To: jordan@seeker.example
 
 Greenhouse application received for Staff Engineer.`;
 
     const classified = classificationInputFromEmail({
       subject: 'Fwd: Application confirmation',
-      fromEmail: 'steve@terapak.com',
+      fromEmail: 'jordan@seeker.example',
       textBody,
     });
 
@@ -136,7 +136,7 @@ Greenhouse application received for Staff Engineer.`;
 
   it('unwraps a double-forwarded CGI/Njoyn acknowledgement to sender, company, and class', () => {
     const textBody = `________________________________
-From: Steve Terapak <steve@terapak.com>
+From: Jordan Avery <jordan@seeker.example>
 Sent: Monday, July 6, 2026 12:22 PM
 To: jobinfo@jobs.terapak.com
 Subject: Fw: Job Application Acknowledgement - Director, Generative AI
@@ -144,16 +144,16 @@ Subject: Fw: Job Application Acknowledgement - Director, Generative AI
 ________________________________
 From: Njoyn Helpdesk <helpdesk@njoyn.com> on behalf of CGI <help.candidate@njoyn.com>
 Sent: Monday, July 6, 2026 12:21 PM
-To: Steve Terapak <steve@terapak.com>
+To: Jordan Avery <jordan@seeker.example>
 Subject: Job Application Acknowledgement - Director, Generative AI
 
-Dear Steve Terapak
+Dear Jordan Avery
 Thank you for your interest in a career with CGI. We are pleased to confirm the receipt of your resume.`;
 
     // Parser: skip the outer forwarder (you), resolve the "on behalf of" employer.
     const meta = parseForwardedEmail(
       'Fw: Job Application Acknowledgement',
-      'steve@terapak.com',
+      'jordan@seeker.example',
       textBody,
     );
     expect(meta.originalSenderEmail).toBe('help.candidate@njoyn.com');
@@ -162,7 +162,7 @@ Thank you for your interest in a career with CGI. We are pleased to confirm the 
     // End-to-end: unwrapped content classifies as a confirmation, company CGI.
     const classified = classificationInputFromEmail({
       subject: 'Fw: Job Application Acknowledgement - Director, Generative AI',
-      fromEmail: 'steve@terapak.com',
+      fromEmail: 'jordan@seeker.example',
       textBody,
     });
     const result = classifyInboundEmailWithRules({
@@ -185,7 +185,7 @@ Your interview with Pathstream for the Engineering Manager position is confirmed
 
     const classified = classificationInputFromEmail({
       subject: 'Fwd: Pathstream | Interview Confirmation for Engineering Manager',
-      fromEmail: 'steve@terapak.com',
+      fromEmail: 'jordan@seeker.example',
       textBody,
     });
 

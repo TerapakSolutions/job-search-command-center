@@ -16,7 +16,7 @@ jest.mock('./emailClassificationEngine.js', () => ({
 const mockLlm = jest.mocked(engine.classifyInboundEmailWithLlm);
 
 const SUBJECT = 'FW: Solution Architect !! Location:  Example City !!';
-const FORWARDER = 'steve@terapak.com';
+const FORWARDER = 'jordan@seeker.example';
 
 function llmResult(overrides: Partial<EmailClassificationResult>): EmailClassificationResult {
   return {
@@ -48,14 +48,14 @@ describe.each([
     mockLlm.mockResolvedValue(null);
     const result = await classifyEmailContent({ subject: SUBJECT, fromEmail: FORWARDER, textBody: body });
     expect(result.recruiterName).toBe('Ravi Kumar');
-    expect(result.companyName).not.toBe('Terapak');
+    expect(result.companyName).not.toBe('Seeker');
   });
 
   it('LLM names the forwarder as recruiter and company', async () => {
-    mockLlm.mockResolvedValue(llmResult({ recruiterName: 'Steve Terapak', companyName: 'Terapak' }));
+    mockLlm.mockResolvedValue(llmResult({ recruiterName: 'Jordan Avery', companyName: 'Seeker' }));
     const result = await classifyEmailContent({ subject: SUBJECT, fromEmail: FORWARDER, textBody: body });
     expect(result.recruiterName).toBe('Ravi Kumar');
-    expect(result.companyName).not.toBe('Terapak');
+    expect(result.companyName).not.toBe('Seeker');
   });
 
   it('keeps a real client company the LLM found', async () => {

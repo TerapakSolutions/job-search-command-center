@@ -16,7 +16,7 @@ jest.mock('./emailClassificationEngine.js', () => ({
     .classifyInboundEmailWithRules,
 }));
 
-const FORWARDER = 'steve@terapak.com';
+const FORWARDER = 'jordan@seeker.example';
 const VENDOR_EMAIL = 'priya.nair@vendortwo.example';
 
 const prodShape: EmailClassificationResult = {
@@ -53,7 +53,7 @@ function setup(options: { withApplication?: boolean; textBody?: string } = {}) {
     toEmail: 'jobinfo@jobs.example',
     subject: ALREADY_SUBMITTED_SUBJECT,
     payload: JSON.stringify({
-      FromName: 'Steve Terapak',
+      FromName: 'Jordan Avery',
       TextBody: options.textBody ?? outlookAlreadySubmittedElsewhere,
     }),
   });

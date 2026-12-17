@@ -15,7 +15,7 @@ jest.mock('./emailClassificationEngine.js', () => ({
 
 const mockLlm = jest.mocked(engine.classifyInboundEmailWithLlm);
 const SUBJECT = 'FW: Solution Architect !! Location:  Example City !!';
-const FORWARDER = 'steve@terapak.com';
+const FORWARDER = 'jordan@seeker.example';
 // The forwarder's own follow-up, with no agreement phrase.
 const FOLLOW_UP = outlookOutboundTopNoNote.replace(
   "Thanks for confirming. I'm open to moving forward at the confirmed rate. My updated resume, aligned to the job description, is attached.",
@@ -30,11 +30,11 @@ function llmResult(overrides: Partial<EmailClassificationResult>): EmailClassifi
     positionTitle: null,
     recruiterName: null,
     requiresResponse: true,
-    suggestedAction: 'Reply to Steve to provide an update on the hiring process.',
+    suggestedAction: 'Reply to Jordan to provide an update on the hiring process.',
     actionDueAt: null,
     interviewDetected: false,
     interviewDatetime: null,
-    aiSummary: 'Steve is following up.',
+    aiSummary: 'Jordan is following up.',
     ...overrides,
   };
 }
@@ -85,7 +85,7 @@ describe('suggested action on the forwarder\'s own reply', () => {
     const result = await classifyEmailContent({
       subject: 'Following up',
       fromEmail: 'ravi.kumar@acmestaffing.example',
-      textBody: 'Hi Steve, following up on the role. Any update?',
+      textBody: 'Hi Jordan, following up on the role. Any update?',
     });
     expect(result.suggestedAction).toBe('Reply with your availability');
   });
@@ -141,7 +141,7 @@ describe('next actions on the forwarder\'s own reply', () => {
       subject: 'Fw: Following up',
       payload: JSON.stringify({
         TextBody:
-          '________________________________\nFrom: Ravi Kumar <ravi.kumar@acmestaffing.example>\nSent: Tuesday, 10 November 2026 05:49:19\nTo: Steve Terapak <steve@terapak.com>\nSubject: Following up\n\nHi Steve, any update?',
+          '________________________________\nFrom: Ravi Kumar <ravi.kumar@acmestaffing.example>\nSent: Tuesday, 10 November 2026 05:49:19\nTo: Jordan Avery <jordan@seeker.example>\nSubject: Following up\n\nHi Jordan, any update?',
       }),
       classification: 'Follow-up Required',
       classificationConfidence: 85,

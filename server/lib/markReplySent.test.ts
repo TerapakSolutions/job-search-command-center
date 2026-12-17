@@ -60,7 +60,7 @@ function setup() {
 const input = (draftAuditLogId: string, to: string | null = 'Nick Gasparro <nick.gasparro@afresh.example>') => ({
   draftAuditLogId,
   subject: 'Re: Afresh Interview Request',
-  body: 'Hi Nick, checking in on next steps.\n\nSteve',
+  body: 'Hi Nick, checking in on next steps.\n\nJordan',
   to,
 });
 
@@ -80,7 +80,7 @@ describe('markReplySent', () => {
       channel: 'email',
       direction: 'outbound',
       subject: 'Re: Afresh Interview Request',
-      body: 'Hi Nick, checking in on next steps.\n\nSteve',
+      body: 'Hi Nick, checking in on next steps.\n\nJordan',
       occurredAt: NOW.toISOString(),
     });
     const contact = db.select().from(contacts).all()[0];

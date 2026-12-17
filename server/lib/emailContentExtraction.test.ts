@@ -135,7 +135,7 @@ describe('emailContentExtraction', () => {
   // receives it). Contains both the inline weekday-prefixed phrasing and the
   // labeled Date/Time: line. Captured verbatim from the production email row.
   const REAL_PATHSTREAM_BODY = [
-    'Hi Steve,',
+    'Hi Jordan,',
     '',
     'Thank you for sharing your availability for the Engineering Manager position at Pathstream. Your interview is now confirmed for Tuesday July 7, 6:00pm EST - 3:00pm PST with James Peel SVP of Engineering',
     '',

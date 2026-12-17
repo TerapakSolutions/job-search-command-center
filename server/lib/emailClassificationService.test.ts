@@ -89,7 +89,7 @@ Your interview with Pathstream for the Engineering Manager position is confirmed
 
     const result = await classifyEmailContent({
       subject: 'Fwd: Pathstream | Interview Confirmation for Engineering Manager',
-      fromEmail: 'steve@terapak.com',
+      fromEmail: 'jordan@seeker.example',
       textBody,
     });
 

@@ -158,7 +158,7 @@ function matchBookingByContact(
       .map((app) => [app.id, app]),
   );
 
-  // Every invite names the job seeker too ("Steve Terapak and …").
+  // Every invite names the job seeker too ("Jordan Avery and …").
   const ownEmails = new Set((input.ownEmails ?? []).map((e) => e.trim().toLowerCase()));
   const ownName = normalize(input.ownName);
 

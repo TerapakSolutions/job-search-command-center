@@ -18,8 +18,8 @@ describe('parseSenderSignature', () => {
 
   it("control: never reads the forwarder's own signature (top of the forward)", () => {
     const result = parseSenderSignature(outlookAlreadySubmittedElsewhere, {
-      email: 'steve@terapak.com',
-      name: 'Steve Terapak',
+      email: 'jordan@seeker.example',
+      name: 'Jordan Avery',
     });
     expect(result.phone).not.toBe('+1 555-0199');
     expect(result.linkedIn).toBeNull();
@@ -46,7 +46,7 @@ describe('parseSenderSignature', () => {
 
   it('reads a plain (not forwarded) message signed by the sender', () => {
     const body = [
-      'Hi Steve,',
+      'Hi Jordan,',
       '',
       'Are you open to a Platform Lead role?',
       '',

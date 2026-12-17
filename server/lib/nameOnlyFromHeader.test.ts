@@ -21,14 +21,14 @@ void engine;
 // name. People and domains replaced.
 const BODY = `
 
-Steve Terapak
+Jordan Avery
 555-0100
-terapak.com<https://www.terapak.com>
+seeker.example<https://www.seeker.example>
 
 
 
 ________________________________
-From: Steve Terapak
+From: Jordan Avery
 Sent: Tuesday, November 10, 2026 8:19 AM
 To: dana@staffing.example <dana@staffing.example>
 Subject: Platform Lead – next steps
@@ -38,14 +38,14 @@ Hi Dana,
 Checking in on next steps for the Platform Lead role. I remain very interested.
 
 Best,
-Steve`;
+Jordan`;
 
 const SUBJECT = 'Fw: Platform Lead – next steps';
-const FORWARDER = 'steve@terapak.com';
+const FORWARDER = 'jordan@seeker.example';
 
 describe('Outlook top message with a name-only From: header', () => {
   it('is the forwarder own message when the name matches their display name', () => {
-    const meta = parseForwardedEmail(SUBJECT, FORWARDER, BODY, 'Steve Terapak');
+    const meta = parseForwardedEmail(SUBJECT, FORWARDER, BODY, 'Jordan Avery');
     expect(meta.topMessageFromForwarder).toBe(true);
     // No quoted counterparty, so the recipient is the counterparty.
     expect(meta.originalSenderEmail).toBe('dana@staffing.example');
@@ -53,7 +53,7 @@ describe('Outlook top message with a name-only From: header', () => {
   });
 
   it('matches the display name case-insensitively', () => {
-    expect(parseForwardedEmail(SUBJECT, FORWARDER, BODY, '  steve terapak ').topMessageFromForwarder).toBe(true);
+    expect(parseForwardedEmail(SUBJECT, FORWARDER, BODY, '  jordan avery ').topMessageFromForwarder).toBe(true);
   });
 
   it('control: without the display name it is not recognised (behaviour before this change)', () => {
@@ -68,7 +68,7 @@ describe('Outlook top message with a name-only From: header', () => {
     const input = classificationInputFromEmail({
       subject: SUBJECT,
       fromEmail: FORWARDER,
-      fromName: 'Steve Terapak',
+      fromName: 'Jordan Avery',
       textBody: BODY,
     });
     expect(input.forwardMetadata.topMessageFromForwarder).toBe(true);
@@ -83,7 +83,7 @@ describe('Outlook top message with a name-only From: header', () => {
       fromEmail: FORWARDER,
       toEmail: 'jobs@inbound.example',
       subject: SUBJECT,
-      payload: JSON.stringify({ TextBody: BODY, FromName: 'Steve Terapak', From: FORWARDER }),
+      payload: JSON.stringify({ TextBody: BODY, FromName: 'Jordan Avery', From: FORWARDER }),
     });
     const result = await classifyInboundEmailForUser(db, userId, id, { force: true });
     expect(result?.requiresResponse).toBe(false);

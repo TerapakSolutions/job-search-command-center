@@ -53,13 +53,13 @@ describe('pipeline accuracy epic', () => {
     const emailId = seedInboundEmail(db, {
       id: 'email-forward-app',
       toEmail: 'seeker@example.com',
-      fromEmail: 'steve@terapak.com',
+      fromEmail: 'jordan@seeker.example',
       subject: 'Fwd: Thank you for your application',
       payload: JSON.stringify({
         TextBody: `---------- Forwarded message ---------
 From: Workday <noreply@myworkday.com>
 Subject: Thank you for your application
-To: steve@terapak.com
+To: jordan@seeker.example
 
 Thank you for your application to PwC.`,
       }),
@@ -180,10 +180,10 @@ Thank you for your application to PwC.`,
     const userId = seedTestUser(db);
     const emailId = seedInboundEmail(db, {
       id: 'email-unidentified',
-      fromEmail: 'steve@terapak.com',
+      fromEmail: 'jordan@seeker.example',
       classification: 'Application Confirmation',
       classificationConfidence: 90,
-      companyName: 'terapak.com',
+      companyName: 'seeker.example',
       positionTitle: 'Unknown role',
       suggestedAction: 'No action needed — application received',
       processedAt: '2026-07-01T10:00:00.000Z',

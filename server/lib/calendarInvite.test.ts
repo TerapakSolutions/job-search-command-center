@@ -36,13 +36,13 @@ const inviteShape: EmailClassificationResult = {
 async function process(subject: string, textBody: string, shape: EmailClassificationResult) {
   jest.mocked(engine.classifyInboundEmailWithLlm).mockResolvedValue(shape);
   const db = createTestDb();
-  const userId = seedTestUser(db, { email: 'steve@terapak.com' });
+  const userId = seedTestUser(db, { email: 'jordan@seeker.example' });
   const id = seedInboundEmail(db, {
     id: 'email-invite',
-    fromEmail: 'steve@terapak.com',
+    fromEmail: 'jordan@seeker.example',
     toEmail: 'jobinfo@jobs.example',
     subject,
-    payload: JSON.stringify({ FromName: 'Steve Terapak', TextBody: textBody }),
+    payload: JSON.stringify({ FromName: 'Jordan Avery', TextBody: textBody }),
   });
   await processInboundEmail(db, id, { userId });
   const row = db.select().from(inboundEmails).where(eq(inboundEmails.id, id)).all()[0];
@@ -80,7 +80,7 @@ describe('a forwarded cancellation of a calendar event', () => {
 });
 
 describe('a scheduling email that offers times (control)', () => {
-  const offer = `Hi Steve,
+  const offer = `Hi Jordan,
 
 Which of these times works for you for a call: Tue Nov 17, 2026 at 2:00pm PST or Wed Nov 18, 2026 at 10:00am PST?
 
@@ -102,7 +102,7 @@ describe('isCalendarInvite', () => {
     expect(isCalendarInvite({ subject: 'Invitation: A and B @ Fri Nov 13, 2026 10am', textBody: '' })).toBe(true);
     expect(isCalendarInvite({ subject: 'Updated invitation: A and B', textBody: '' })).toBe(true);
     expect(isCalendarInvite({ subject: 'Re: call', textBody: 'Details\nSent by Google Calendar<https://calendar.google.com/>' })).toBe(true);
-    expect(isCalendarInvite({ subject: 'New Event: Steve Terapak', textBody: 'Powered by Calendly.com' })).toBe(true);
+    expect(isCalendarInvite({ subject: 'New Event: Jordan Avery', textBody: 'Powered by Calendly.com' })).toBe(true);
   });
 
   it('is false for an ordinary email', () => {

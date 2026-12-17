@@ -9,7 +9,7 @@
 
 // Forwarded with no note above the top message (Outlook desktop).
 export const outlookOutboundTopNoNote = `________________________________
-From: Steve Terapak <steve@terapak.com>
+From: Jordan Avery <jordan@seeker.example>
 Sent: Tuesday, 10 November 2026 07:03:47
 To: Ravi Kumar <Ravi.Kumar@acmestaffing.example>
 Cc: Cc One <cc.one@acmestaffing.example>; Cc Two <Cc.Two@acmestaffing.example>
@@ -25,20 +25,20 @@ One question before submission: [redacted]
 Candidate details: [redacted]
 
 Best,
-Steve Terapak
+Jordan Avery
 555-0100
-https://www.terapak.com
+https://www.seeker.example
 
 \u200B[docx-icon]Resume.docx<https://example.sharepoint.com/redacted>\u200B
 ________________________________
 From: Ravi Kumar <Ravi.Kumar@acmestaffing.example>
 Sent: Tuesday, 10 November 2026 05:49:19
-To: Steve Terapak <steve@terapak.com>
+To: Jordan Avery <jordan@seeker.example>
 Cc: Cc One <cc.one@acmestaffing.example>; Cc Two <Cc.Two@acmestaffing.example>
 Subject: RE: Solution Architect !! Location: Example City !!
 
 
-Hi Steve,
+Hi Jordan,
 
 
 
@@ -52,26 +52,26 @@ Does the client permit coding agents, or is that information still pending?___ Y
 
 Please do share your updated cv as per JD asap
 
-From: Steve Terapak <steve@terapak.com>
+From: Jordan Avery <jordan@seeker.example>
 Sent: Tuesday, November 10, 2026 12:29 AM
 To: Ravi Kumar <Ravi.Kumar@acmestaffing.example>
 Subject: RE: Solution Architect !! Location: Example City !!
 
 
 
-Hi Ravi, [rate question redacted] Please also clarify the "NA" response regarding AI-assisted development. Does the client permit coding agents, or is that information still pending? Best, Steve
+Hi Ravi, [rate question redacted] Please also clarify the "NA" response regarding AI-assisted development. Does the client permit coding agents, or is that information still pending? Best, Jordan
 
 ________________________________
 
 From: Ravi Kumar <Ravi.Kumar@acmestaffing.example<mailto:Ravi.Kumar@acmestaffing.example>>
 Sent: Monday, 09 November 2026 17:11:32
-To: Steve Terapak <steve@terapak.com<mailto:steve@terapak.com>>
+To: Jordan Avery <jordan@seeker.example<mailto:jordan@seeker.example>>
 Cc: Cc One <cc.one@acmestaffing.example<mailto:cc.one@acmestaffing.example>>; Cc Two <Cc.Two@acmestaffing.example<mailto:Cc.Two@acmestaffing.example>>
 Subject: RE: Solution Architect !! Location: Example City !!
 
 
 
-Hi Steve,
+Hi Jordan,
 
 
 
@@ -79,7 +79,7 @@ Could you please confirm your expectation ?
 
 
 
-From: Steve Terapak <steve@terapak.com<mailto:steve@terapak.com>>
+From: Jordan Avery <jordan@seeker.example<mailto:jordan@seeker.example>>
 Sent: Monday, November 9, 2026 9:43 PM
 To: Ravi Kumar <Ravi.Kumar@acmestaffing.example<mailto:Ravi.Kumar@acmestaffing.example>>
 Cc: Cc One <cc.one@acmestaffing.example<mailto:cc.one@acmestaffing.example>>; Cc Two <Cc.Two@acmestaffing.example<mailto:Cc.Two@acmestaffing.example>>
@@ -96,22 +96,22 @@ After reviewing everything, I'm going to pass on this one. It doesn't align with
 I'd be glad to hear about future roles.
 
 Best,
-Steve Terapak
+Jordan Avery
 555-0100
-https://www.terapak.com
+https://www.seeker.example
 `;
 
 // Forwarded with the forwarder's signature above the top message.
 export const outlookOutboundTopWithSignature = `
 
-Steve Terapak
+Jordan Avery
 555-0100
-terapak.com<https://www.terapak.com>
+seeker.example<https://www.seeker.example>
 
 
 
 ________________________________
-From: Steve Terapak <steve@terapak.com>
+From: Jordan Avery <jordan@seeker.example>
 Sent: Tuesday, November 10, 2026 7:03 AM
 To: Ravi Kumar <Ravi.Kumar@acmestaffing.example>
 Cc: Cc One <cc.one@acmestaffing.example>; Cc Two <Cc.Two@acmestaffing.example>
@@ -127,20 +127,20 @@ One question before submission: [redacted]
 Candidate details: [redacted]
 
 Best,
-Steve Terapak
+Jordan Avery
 555-0100
-https://www.terapak.com
+https://www.seeker.example
 
 \u200B\u200B[docx-icon]Resume.docx<https://example.sharepoint.com/redacted>\u200B\u200B
 ________________________________
 From: Ravi Kumar <Ravi.Kumar@acmestaffing.example>
 Sent: Tuesday, 10 November 2026 05:49:19
-To: Steve Terapak <steve@terapak.com>
+To: Jordan Avery <jordan@seeker.example>
 Cc: Cc One <cc.one@acmestaffing.example>; Cc Two <Cc.Two@acmestaffing.example>
 Subject: RE: Solution Architect !! Location: Example City !!
 
 
-Hi Steve,
+Hi Jordan,
 
 
 
@@ -154,26 +154,26 @@ Does the client permit coding agents, or is that information still pending?___ Y
 
 Please do share your updated cv as per JD asap
 
-From: Steve Terapak <steve@terapak.com>
+From: Jordan Avery <jordan@seeker.example>
 Sent: Tuesday, November 10, 2026 12:29 AM
 To: Ravi Kumar <Ravi.Kumar@acmestaffing.example>
 Subject: RE: Solution Architect !! Location: Example City !!
 
 
 
-Hi Ravi, [rate question redacted] Please also clarify the "NA" response regarding AI-assisted development. Does the client permit coding agents, or is that information still pending? Best, Steve
+Hi Ravi, [rate question redacted] Please also clarify the "NA" response regarding AI-assisted development. Does the client permit coding agents, or is that information still pending? Best, Jordan
 
 ________________________________
 
 From: Ravi Kumar <Ravi.Kumar@acmestaffing.example<mailto:Ravi.Kumar@acmestaffing.example>>
 Sent: Monday, 09 November 2026 17:11:32
-To: Steve Terapak <steve@terapak.com<mailto:steve@terapak.com>>
+To: Jordan Avery <jordan@seeker.example<mailto:jordan@seeker.example>>
 Cc: Cc One <cc.one@acmestaffing.example<mailto:cc.one@acmestaffing.example>>; Cc Two <Cc.Two@acmestaffing.example<mailto:Cc.Two@acmestaffing.example>>
 Subject: RE: Solution Architect !! Location: Example City !!
 
 
 
-Hi Steve,
+Hi Jordan,
 
 
 
@@ -181,7 +181,7 @@ Could you please confirm your expectation ?
 
 
 
-From: Steve Terapak <steve@terapak.com<mailto:steve@terapak.com>>
+From: Jordan Avery <jordan@seeker.example<mailto:jordan@seeker.example>>
 Sent: Monday, November 9, 2026 9:43 PM
 To: Ravi Kumar <Ravi.Kumar@acmestaffing.example<mailto:Ravi.Kumar@acmestaffing.example>>
 Cc: Cc One <cc.one@acmestaffing.example<mailto:cc.one@acmestaffing.example>>; Cc Two <Cc.Two@acmestaffing.example<mailto:Cc.Two@acmestaffing.example>>
@@ -198,7 +198,7 @@ After reviewing everything, I'm going to pass on this one. It doesn't align with
 I'd be glad to hear about future roles.
 
 Best,
-Steve Terapak
+Jordan Avery
 555-0100
-https://www.terapak.com
+https://www.seeker.example
 `;
