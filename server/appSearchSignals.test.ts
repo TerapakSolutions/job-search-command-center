@@ -33,12 +33,12 @@ describe('search signals on the SPA shell and /auth', () => {
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
-  async function get(urlPath: string) {
+  async function get(urlPath: string, method = 'GET') {
     const server = http.createServer(createApp(db));
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const addr = server.address();
     const port = typeof addr === 'object' && addr ? addr.port : 0;
-    const res = await fetch(`http://127.0.0.1:${port}${urlPath}`, { redirect: 'manual' });
+    const res = await fetch(`http://127.0.0.1:${port}${urlPath}`, { method, redirect: 'manual' });
     const body = await res.text();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     // A Response's `body` is a read-only getter, so the text travels in a plain object.
@@ -76,6 +76,30 @@ describe('search signals on the SPA shell and /auth', () => {
     const res = await get(p);
     expect(res.status).toBe(200);
     expect(res.body).not.toContain('application/ld+json');
+  });
+
+  /**
+   * Measured live 2026-12-17: `curl -I` on /login, /privacy and / answered 404 while GET answered
+   * 200. The shell handler skipped every method but GET, so HEAD fell through to Express's 404.
+   * Google indexes with GET; monitors and link checkers send HEAD, and saw a dead page.
+   */
+  it.each(PUBLIC_PATHS)('HEAD %s answers like GET: 200, canonical, no body', async (p) => {
+    const res = await get(p, 'HEAD');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('link')).toBe(`<${SITE}${p}>; rel="canonical"`);
+    expect(res.headers.get('x-robots-tag')).toBeNull();
+    expect(res.body).toBe('');
+  });
+
+  it.each(['/', '/today'])('HEAD %s answers like GET: 200 and noindex', async (p) => {
+    const res = await get(p, 'HEAD');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-robots-tag')).toBe('noindex');
+  });
+
+  it('POST to a shell path still falls through to 404, as before', async () => {
+    const res = await get('/login', 'POST');
+    expect(res.status).toBe(404);
   });
 
   it('/auth/google is noindex on its redirect', async () => {
