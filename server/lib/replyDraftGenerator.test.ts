@@ -46,11 +46,11 @@ describe('generateReplyDraft', () => {
   it('returns the AI draft when the AI answers', async () => {
     process.env.OPENAI_API_KEY = 'sk-test';
     openAiAnswers(200, {
-      choices: [{ message: { content: '  Hi Nick,\n\nThanks for reaching out.\n\nSteve  ' } }],
+      choices: [{ message: { content: '  Hi Nick,\n\nThanks for reaching out.\n\nJordan  ' } }],
       usage: { prompt_tokens: 10, completion_tokens: 10 },
     });
     const result = await generateReplyDraft(input);
-    expect(result).toEqual({ draft: 'Hi Nick,\n\nThanks for reaching out.\n\nSteve', source: 'llm' });
+    expect(result).toEqual({ draft: 'Hi Nick,\n\nThanks for reaching out.\n\nJordan', source: 'llm' });
   });
 
   it('marks the draft paused, with the template, when the AI budget is spent', async () => {

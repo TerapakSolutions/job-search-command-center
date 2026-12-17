@@ -18,7 +18,7 @@ Sent: Tuesday, November 10, 2026 10:33 PM
 To: Jordan Avery <jordan@seeker.example>
 Subject: Example Grocer Interview Request
 
-Stephen,
+Jordan,
 
 Thank you so much for your interest in the Senior Engineering Manager, DC Buying role with Example Grocer! We've had a chance to review your application, and we're impressed with your background. We would love to schedule a 30-minute initial Zoom screening call to learn more about your experience and share a bit more about what we're building here at Example Grocer.
 
@@ -98,7 +98,7 @@ Sent: Tuesday, November 10, 2026 10:33 PM
 To: Jordan Avery <jordan@seeker.example>
 Subject: Example Grocer Interview Request
 
-Stephen,
+Jordan,
 
 We would love to schedule a 30-minute initial Zoom screening call to learn more about your experience.
 

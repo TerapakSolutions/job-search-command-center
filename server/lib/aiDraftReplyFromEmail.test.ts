@@ -28,7 +28,7 @@ function mockOpenAi() {
       ok: true,
       status: 200,
       json: async () => ({
-        choices: [{ message: { content: 'Hi there,\n\nFollowing up.\n\nSteve' } }],
+        choices: [{ message: { content: 'Hi there,\n\nFollowing up.\n\nJordan' } }],
         usage: { prompt_tokens: 10, completion_tokens: 10 },
       }),
       text: async () => '',

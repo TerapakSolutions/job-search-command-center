@@ -6,13 +6,13 @@ describe('outlookComposeUrl', () => {
       outlookComposeUrl({
         to: 'nick@code-talent.example',
         subject: 'Re: Afresh Interview Request',
-        body: 'Hi Nick,\n\nThanks & regards + more\n\nSteve',
+        body: 'Hi Nick,\n\nThanks & regards + more\n\nJordan',
       }),
     );
     expect(url.origin + url.pathname).toBe('https://outlook.office.com/mail/deeplink/compose');
     expect(url.searchParams.get('to')).toBe('nick@code-talent.example');
     expect(url.searchParams.get('subject')).toBe('Re: Afresh Interview Request');
-    expect(url.searchParams.get('body')).toBe('Hi Nick,\n\nThanks & regards + more\n\nSteve');
+    expect(url.searchParams.get('body')).toBe('Hi Nick,\n\nThanks & regards + more\n\nJordan');
     expect(url.search).not.toContain('+');
   });
 
@@ -24,7 +24,7 @@ describe('outlookComposeUrl', () => {
   });
 
   it('round-trips line breaks, non-ASCII, % and #', () => {
-    const body = 'Hi José,\r\n\r\n100% sure — ticket #42?\nSteve';
+    const body = 'Hi José,\r\n\r\n100% sure — ticket #42?\nJordan';
     const url = new URL(outlookComposeUrl({ to: 'a@b.example', subject: 'Re: Café #1', body }));
     expect(url.hash).toBe('');
     expect(url.searchParams.get('body')).toBe(body);

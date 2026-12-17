@@ -24,7 +24,7 @@ export interface ForwardedEmailMetadata {
   originalCompany: string | null;
   originalBody: string | null;
   // The top message is the forwarder's own reply (e.g. the seeker forwarding a
-  // thread whose newest message he wrote). originalSender* is then the nearest
+  // thread whose newest message they wrote). originalSender* is then the nearest
   // quoted message by someone else, and originalBody is the top message only.
   topMessageFromForwarder: boolean;
 }
