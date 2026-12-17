@@ -80,26 +80,30 @@ describe('search signals on the SPA shell and /auth', () => {
 
   /**
    * Measured live 2026-12-17: `curl -I` on /login, /privacy and / answered 404 while GET answered
-   * 200. The shell handler skipped every method but GET, so HEAD fell through to Express's 404.
-   * Google indexes with GET; monitors and link checkers send HEAD, and saw a dead page.
+   * 200. The shell handler skipped every method but GET (since the first commit, 65cd2da), so HEAD
+   * fell through to Express's 404. Google indexes with GET; `curl -I` and link checkers send HEAD.
+   *
+   * Compared header by header with a GET of the same path (Date aside). Node's fetch never reads a
+   * HEAD body, so an empty-body assertion could not fail; equal Content-Length proves the headers
+   * describe the same page.
    */
-  it.each(PUBLIC_PATHS)('HEAD %s answers like GET: 200, canonical, no body', async (p) => {
-    const res = await get(p, 'HEAD');
-    expect(res.status).toBe(200);
-    expect(res.headers.get('link')).toBe(`<${SITE}${p}>; rel="canonical"`);
-    expect(res.headers.get('x-robots-tag')).toBeNull();
-    expect(res.body).toBe('');
+  const COMPARED = ['link', 'x-robots-tag', 'cache-control', 'content-type', 'content-length', 'etag'];
+
+  it.each([...PUBLIC_PATHS, '/', '/today'])('HEAD %s answers with the same status and headers as GET', async (p) => {
+    const [head, getRes] = [await get(p, 'HEAD'), await get(p)];
+    expect(head.status).toBe(200);
+    expect(head.status).toBe(getRes.status);
+    for (const h of COMPARED) expect([h, head.headers.get(h)]).toEqual([h, getRes.headers.get(h)]);
+    expect(head.headers.get('content-length')).not.toBeNull();
   });
 
-  it.each(['/', '/today'])('HEAD %s answers like GET: 200 and noindex', async (p) => {
-    const res = await get(p, 'HEAD');
-    expect(res.status).toBe(200);
-    expect(res.headers.get('x-robots-tag')).toBe('noindex');
+  it.each(['/assets/missing.js', '/foo.png'])('HEAD %s (a missing file) is still 404, like GET', async (p) => {
+    expect((await get(p, 'HEAD')).status).toBe(404);
+    expect((await get(p)).status).toBe(404);
   });
 
-  it('POST to a shell path still falls through to 404, as before', async () => {
-    const res = await get('/login', 'POST');
-    expect(res.status).toBe(404);
+  it.each(['POST', 'PUT', 'DELETE'])('%s to a shell path still falls through to 404, as before', async (m) => {
+    expect((await get('/login', m)).status).toBe(404);
   });
 
   it('/auth/google is noindex on its redirect', async () => {

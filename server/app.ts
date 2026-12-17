@@ -101,7 +101,7 @@ export function createApp(db: Db) {
       req.path.startsWith('/auth') ||
       req.path.startsWith('/webhooks') ||
       // HEAD answers like GET (Express sends the headers without a body). Excluding it made
-      // `curl -I` and uptime monitors see 404 on every page (2026-12-17).
+      // `curl -I` and link checkers see 404 on every page (2026-12-17).
       (req.method !== 'GET' && req.method !== 'HEAD')
     ) {
       next();
