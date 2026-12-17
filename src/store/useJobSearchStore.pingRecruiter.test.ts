@@ -2,7 +2,7 @@
 import { useJobSearchStore } from './useJobSearchStore';
 import type { Application } from '../types/application';
 import type { Contact } from '../types/contact';
-import { computeReminders } from '../lib/reminders';
+import { awaitingReplyAfterFollowUp, computeReminders } from '../lib/reminders';
 
 // API mode: every write goes through apiRequest, captured here.
 jest.mock('../api/persistence', () => ({
@@ -176,11 +176,39 @@ describe('"They replied" (Contacts)', () => {
     expect(pings('2026-11-25')).toEqual(['recruiter_no_reply']);
   });
 
-  it('shows the error when saving fails', async () => {
+  const REPLY_FAILED = 'Couldn\'t save "They replied". Click it again to retry.';
+
+  it('undoes the reply and shows the failure when saving fails', async () => {
+    useJobSearchStore.setState({ contacts: [{ ...recruiter, followedUpAt: '2026-11-16T20:00:00.000Z' }] });
     mockApiRequest.mockRejectedValue(new Error('offline'));
     useJobSearchStore.getState().logReply('c-1', new Date('2026-11-23T12:00:00'));
     await new Promise((r) => setTimeout(r, 0));
-    expect(useJobSearchStore.getState().error).toBe('Failed to log their reply.');
+    const [c] = useJobSearchStore.getState().contacts;
+    expect(c.lastReplyAt).toBeUndefined();
+    expect(c.lastContactDate).toBe('2026-11-10');
+    // Still waiting on their reply, so Contacts offers "They replied" again.
+    expect(awaitingReplyAfterFollowUp(c)).toBe(true);
+    expect(useJobSearchStore.getState().error).toBe(REPLY_FAILED);
+  });
+
+  it('a retry after a failed save logs the reply once and clears the failure', async () => {
+    useJobSearchStore.setState({ contacts: [{ ...recruiter, followedUpAt: '2026-11-16T20:00:00.000Z' }] });
+    mockApiRequest.mockRejectedValueOnce(new Error('offline'));
+    useJobSearchStore.getState().logReply('c-1', new Date('2026-11-23T12:00:00'));
+    await new Promise((r) => setTimeout(r, 0));
+    const retryAt = new Date('2026-11-23T12:05:00');
+    useJobSearchStore.getState().logReply('c-1', retryAt);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(calls().filter(([url]) => url === '/communications')).toHaveLength(2);
+    expect(useJobSearchStore.getState().contacts[0].lastReplyAt).toBe(retryAt.toISOString());
+    expect(useJobSearchStore.getState().error).toBeNull();
+  });
+
+  it("a saved reply leaves another action's failure message alone", async () => {
+    useJobSearchStore.setState({ error: 'Couldn\'t save "I followed up". Click it again to retry.' });
+    useJobSearchStore.getState().logReply('c-1', new Date('2026-11-23T12:00:00'));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(useJobSearchStore.getState().error).toBe('Couldn\'t save "I followed up". Click it again to retry.');
   });
 });
 
