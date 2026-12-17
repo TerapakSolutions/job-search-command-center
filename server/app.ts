@@ -1,9 +1,11 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
 import type { Db } from './db/index.js';
 import { getDbPath } from './db/index.js';
 import { requireAuth } from './lib/authMiddleware.js';
+import { applyLoginStructuredData } from './lib/publicPageStructuredData.js';
 import { authRouter } from './routes/auth.js';
 import { postmarkInboundRouter } from './routes/postmarkInbound.js';
 import {
@@ -116,6 +118,17 @@ export function createApp(db: Db) {
     const searchHeaders: Record<string, string> = PUBLIC_PATHS.has(req.path)
       ? { Link: `<${SITE}${req.path}>; rel="canonical"` }
       : { 'X-Robots-Tag': 'noindex' };
+    // /login also says what the app is, in the raw HTML (Epic TB.3, server/lib/publicPageStructuredData.ts).
+    if (req.path === '/login') {
+      fs.readFile(path.join(distPath, 'index.html'), 'utf8', (err, html) => {
+        if (err) {
+          next();
+          return;
+        }
+        res.set({ 'Cache-Control': 'no-cache', ...searchHeaders }).type('html').send(applyLoginStructuredData(html));
+      });
+      return;
+    }
     res.sendFile(path.join(distPath, 'index.html'), { headers: { 'Cache-Control': 'no-cache', ...searchHeaders } }, (err) => {
       if (err) next();
     });
