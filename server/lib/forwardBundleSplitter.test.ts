@@ -109,10 +109,10 @@ describe('splitForwardBundle', () => {
         'Fwd: Hello from Acme! We have your application.',
       );
       expect(part.MessageID).toBe(
-        `1384e1be-80fa-4155-ad4a-2d92f553bf85#part-${index + 1}`,
+        `22222222-2222-4222-8222-222222222222#part-${index + 1}`,
       );
       expect(part.BundleParentMessageID).toBe(
-        '1384e1be-80fa-4155-ad4a-2d92f553bf85',
+        '22222222-2222-4222-8222-222222222222',
       );
       expect(part.BundlePart).toBe(index + 1);
       expect(part.BundleSize).toBe(3);

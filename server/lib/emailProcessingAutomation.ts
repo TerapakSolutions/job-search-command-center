@@ -30,7 +30,7 @@ import type { ProcessingTimelineBuilder } from './processingTimeline.js';
 
 const PROTECTED_PIPELINE_STATUSES = new Set(['offer']);
 
-// Precise skip reason: if the company was identified (e.g. "Valon" from an
+// Precise skip reason: if the company was identified (e.g. "Torvane" from an
 // application-confirmation subject) only the role is missing, so don't claim
 // both were unidentified.
 function creationSkipReason(row: typeof inboundEmails.$inferSelect): string {

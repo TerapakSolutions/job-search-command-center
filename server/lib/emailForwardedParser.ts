@@ -4,8 +4,8 @@ import {
   isAtsPlatformCompany,
 } from './emailContentExtraction.js';
 
-// "Njoyn Helpdesk <helpdesk@njoyn.com> on behalf of CGI <...>" — the employer
-// is the "on behalf of" party (CGI), not the ATS that sent the mail (Njoyn).
+// "Njoyn Helpdesk <helpdesk@njoyn.com> on behalf of QXT <...>" — the employer
+// is the "on behalf of" party (QXT), not the ATS that sent the mail (Njoyn).
 function extractOnBehalfOfCompany(fromHeader: string): string | null {
   const match = fromHeader.match(/on behalf of\s+(.+?)(?:\s*<|$)/i);
   const company = match?.[1]?.trim().replace(/[.,;]+$/, '');

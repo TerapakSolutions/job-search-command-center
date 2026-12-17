@@ -23,7 +23,7 @@ jest.mock('./emailClassificationEngine.js', () => ({
       ? 'Application Confirmation'
       : 'Recruiter Outreach',
     classificationConfidence: 90,
-    companyName: 'PwC',
+    companyName: 'TnG',
     positionTitle: 'Engineer',
     recruiterName: null,
     requiresResponse: false,
@@ -61,7 +61,7 @@ From: Workday <noreply@myworkday.com>
 Subject: Thank you for your application
 To: jordan@seeker.example
 
-Thank you for your application to PwC.`,
+Thank you for your application to TnG.`,
       }),
       receivedAt: '2026-07-01T12:00:00.000Z',
     });
@@ -160,7 +160,7 @@ Thank you for your application to PwC.`,
       fromEmail: 'noreply@workday.com',
       classification: 'Application Confirmation',
       classificationConfidence: 90,
-      companyName: 'PwC',
+      companyName: 'TnG',
       positionTitle: 'Engineer',
       requiresResponse: true,
       suggestedAction: 'No action needed — application received',
@@ -216,7 +216,7 @@ Thank you for your application to PwC.`,
       .values({
         id: 'app-existing-pwc',
         userId,
-        company: 'PwC',
+        company: 'TnG',
         roleTitle: 'Engineer',
         jobUrl: '',
         workLocationType: 'remote',
@@ -237,12 +237,12 @@ Thank you for your application to PwC.`,
       fromEmail: 'noreply@myworkday.com',
       classification: 'Application Confirmation',
       classificationConfidence: 90,
-      companyName: 'PwC',
+      companyName: 'TnG',
       positionTitle: 'Engineer',
       suggestedAction: 'No action needed — application received',
       processedAt: '2026-07-01T12:00:00.000Z',
       payload: JSON.stringify({
-        TextBody: 'Thank you for your application to PwC',
+        TextBody: 'Thank you for your application to TnG',
       }),
     });
 

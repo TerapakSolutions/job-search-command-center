@@ -40,7 +40,7 @@ describe('emailAutomationService', () => {
       id: 'email-valon',
       toEmail: 'seeker@example.com',
       fromEmail: 'no-reply@ashbyhq.com',
-      subject: 'Thank you for applying to Valon',
+      subject: 'Thank you for applying to Torvane',
       classification: 'Application Confirmation',
       classificationConfidence: 85,
       companyName: null,
@@ -49,7 +49,7 @@ describe('emailAutomationService', () => {
     });
 
     const analysis = analyzeEmailAutomation(db, userId, emailId)!;
-    // Company (Valon) is identified from the subject, so a human is offered
+    // Company (Torvane) is identified from the subject, so a human is offered
     // creation...
     expect(analysis.canOfferApplicationCreation).toBe(true);
     // ...but with no role the STRICT auto-create gate stays closed (anti-junk).
@@ -59,7 +59,7 @@ describe('emailAutomationService', () => {
     // Strict (automatic) creation refuses without a role.
     expect(createApplicationFromEmail(db, userId, emailId)!.success).toBe(false);
 
-    // Human-confirmed creation (allowMissingRole) succeeds as "Valon / Unknown role".
+    // Human-confirmed creation (allowMissingRole) succeeds as "Torvane / Unknown role".
     const human = createApplicationFromEmail(db, userId, emailId, {
       allowMissingRole: true,
     });
@@ -74,7 +74,7 @@ describe('emailAutomationService', () => {
       id: 'email-valon-run',
       toEmail: 'seeker@example.com',
       fromEmail: 'no-reply@ashbyhq.com',
-      subject: 'Thank you for applying to Valon',
+      subject: 'Thank you for applying to Torvane',
       classification: 'Application Confirmation',
       classificationConfidence: 85,
       companyName: null,
@@ -82,7 +82,7 @@ describe('emailAutomationService', () => {
       processedAt: '2026-07-06T07:44:00.000Z',
     });
 
-    // "Run all" (human-confirmed) creates the Valon application.
+    // "Run all" (human-confirmed) creates the Torvane application.
     const run = runEmailAutomation(db, userId, emailId, {});
     const created = run!.results.find(
       (r) => r.actionType === 'create_application' && r.success,
@@ -90,7 +90,7 @@ describe('emailAutomationService', () => {
     expect(created).toBeTruthy();
     expect(created!.changes.applicationId).toBeTruthy();
 
-    // Re-running does not create a second Valon entry (dedupe).
+    // Re-running does not create a second Torvane entry (dedupe).
     const run2 = runEmailAutomation(db, userId, emailId, {});
     expect(
       run2!.results.some((r) => r.actionType === 'create_application' && r.success),

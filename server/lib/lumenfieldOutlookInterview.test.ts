@@ -43,13 +43,13 @@ Please use the Zoom link below to join the meeting:
 Date/Time: Jul 7, 2026 6:00pm-7:00pm (GMT-04:00) Eastern Time (US & Canada)
 Interviewers: Theo Marsh
 
-Zoom: https://us06web.zoom.us/j/81000015841?pwd=ZHTOZYzASW9jWsXoxzQruDs4AQbZxC.1
+Zoom: https://us06web.zoom.us/j/00000000000?pwd=EXAMPLE
 
 Cheers,
 Jon
 --`;
 
-describe('Lumenfield Outlook interview confirmation (real email, datetime fix)', () => {
+describe('Lumenfield Outlook interview confirmation (captured from real mail, names replaced; datetime fix)', () => {
   it('extracts the interview datetime and creates the interview record end-to-end', async () => {
     const db = createTestDb();
     const userId = seedTestUser(db, { email: 'jordan@seeker.example' });

@@ -30,13 +30,13 @@ describe('emailContentExtraction', () => {
   });
 
   it('extracts employer from "applying to {Company}" application-confirmation subjects', () => {
-    expect(extractEmployerFromSubject('Thank you for applying to Valon')).toBe('Valon');
+    expect(extractEmployerFromSubject('Thank you for applying to Torvane')).toBe('Torvane');
     expect(
       extractEmployerFromSubject('Thanks for applying to Acme Corp - Software Engineer'),
     ).toBe('Acme Corp');
     expect(
-      extractEmployerFromSubject('Your application to Stripe for the Backend Engineer role'),
-    ).toBe('Stripe');
+      extractEmployerFromSubject('Your application to Quillfern for the Backend Engineer role'),
+    ).toBe('Quillfern');
     // "for" introduces a role, not a company — must not capture it
     expect(extractEmployerFromSubject('Your application has been received')).toBeNull();
     // ATS platform name is not a real employer
@@ -72,15 +72,15 @@ describe('emailContentExtraction', () => {
     ).toBe('Acme Corp');
   });
 
-  it('resolves Valon over the ATS sender for an application confirmation', () => {
+  it('resolves Torvane over the ATS sender for an application confirmation', () => {
     expect(
       resolveEmployerCompany({
         companyName: null,
         originalCompany: null,
-        subject: 'Thank you for applying to Valon',
+        subject: 'Thank you for applying to Torvane',
         senderEmail: 'no-reply@ashbyhq.com',
       }),
-    ).toBe('Valon');
+    ).toBe('Torvane');
   });
 
   it('extracts the tenant employer from Workday ATS senders', () => {
@@ -131,9 +131,9 @@ describe('emailContentExtraction', () => {
     expect(datetime).toMatch(/^2026-07-05/);
   });
 
-  // Real Lumenfield Outlook confirmation body (forward-stripped, as the parser
+  // Outlook confirmation body captured from real mail, names replaced (forward-stripped, as the parser
   // receives it). Contains both the inline weekday-prefixed phrasing and the
-  // labeled Date/Time: line. Captured verbatim from the production email row.
+  // labeled Date/Time: line. Shape kept verbatim from the production email row.
   const REAL_LUMENFIELD_BODY = [
     'Hi Jordan,',
     '',
@@ -145,7 +145,7 @@ describe('emailContentExtraction', () => {
     'Interviewers: Theo Marsh',
   ].join('\n');
 
-  it('extracts datetime from the real Lumenfield Outlook confirmation body', () => {
+  it('extracts datetime from the captured Outlook confirmation body', () => {
     expect(extractInterviewDatetime(REAL_LUMENFIELD_BODY)).toMatch(/^2026-07-07/);
   });
 
@@ -222,7 +222,7 @@ describe('emailContentExtraction', () => {
       extractRoleFromAcknowledgementSubject('Application received - Senior Data Engineer, REQ-12345'),
     ).toBe('Senior Data Engineer');
     // no role present in the subject -> null (not a wrong guess)
-    expect(extractRoleFromAcknowledgementSubject('Thanks for applying to PrePass')).toBeNull();
+    expect(extractRoleFromAcknowledgementSubject('Thanks for applying to Roadwise')).toBeNull();
     // never eats a plain trailing word that isn't an ID
     expect(
       extractRoleFromAcknowledgementSubject('Acknowledgement - Staff Software Engineer'),

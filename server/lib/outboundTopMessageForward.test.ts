@@ -103,16 +103,16 @@ Cc: someone@example.com
 Subject: Fw: Job Application Acknowledgement - Director, Generative AI
 
 ________________________________
-From: Njoyn Helpdesk <helpdesk@njoyn.com> on behalf of CGI <help.candidate@njoyn.com>
+From: Njoyn Helpdesk <helpdesk@njoyn.com> on behalf of QXT <help.candidate@njoyn.com>
 Sent: Monday, July 6, 2026 12:21 PM
 To: Jordan Avery <jordan@seeker.example>
 Subject: Job Application Acknowledgement - Director, Generative AI
 
 Dear Jordan Avery
-Thank you for your interest in a career with CGI.`;
+Thank you for your interest in a career with QXT.`;
     const meta = parseForwardedEmail('Fw: Job Application Acknowledgement', FORWARDER, body);
     expect(meta.topMessageFromForwarder).toBe(false);
     expect(meta.originalSenderEmail).toBe('help.candidate@njoyn.com');
-    expect(meta.originalCompany).toBe('CGI');
+    expect(meta.originalCompany).toBe('QXT');
   });
 });

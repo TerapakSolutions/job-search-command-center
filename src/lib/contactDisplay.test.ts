@@ -41,16 +41,16 @@ describe('contactDisplay', () => {
     expect(
       resolveContactCompany({
         contactCompany: 'terapak.com',
-        applicationCompany: 'PwC',
+        applicationCompany: 'TnG',
       }),
-    ).toBe('PwC');
+    ).toBe('TnG');
     expect(
       contactApplicationLabel({
         applicationId: 'app-1',
-        company: 'PwC',
+        company: 'TnG',
         roleTitle: 'Unknown role',
       }),
-    ).toBe('PwC — Role not identified');
+    ).toBe('TnG — Role not identified');
   });
 
   it('keeps application-not-identified label when company is unknown', () => {

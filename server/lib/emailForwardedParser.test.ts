@@ -17,7 +17,7 @@ Date: Mon, Jul 1, 2026 at 9:00 AM
 Subject: Thank You for Your Application!
 To: jordan@seeker.example
 
-Thank you for your application to Software Engineer at PwC.`;
+Thank you for your application to Software Engineer at TnG.`;
 
     const result = parseForwardedEmail(
       'Fwd: Thank You for Your Application!',
@@ -104,7 +104,7 @@ describe('classifyInboundEmailWithRules forwarded confirmations', () => {
     const result = classifyInboundEmailWithRules({
       subject: 'Thank You for Your Application!',
       fromEmail: 'noreply@myworkday.com',
-      textBody: 'Thank you for your application to the role at PwC.',
+      textBody: 'Thank you for your application to the role at TnG.',
     });
 
     expect(result.classification).toBe('Application Confirmation');
@@ -134,7 +134,7 @@ Greenhouse application received for Staff Engineer.`;
     expect(result.classification).toBe('Application Confirmation');
   });
 
-  it('unwraps a double-forwarded CGI/Njoyn acknowledgement to sender, company, and class', () => {
+  it('unwraps a double-forwarded QXT/Njoyn acknowledgement to sender, company, and class', () => {
     const textBody = `________________________________
 From: Jordan Avery <jordan@seeker.example>
 Sent: Monday, July 6, 2026 12:22 PM
@@ -142,13 +142,13 @@ To: jobinfo@jobs.terapak.com
 Subject: Fw: Job Application Acknowledgement - Director, Generative AI
 
 ________________________________
-From: Njoyn Helpdesk <helpdesk@njoyn.com> on behalf of CGI <help.candidate@njoyn.com>
+From: Njoyn Helpdesk <helpdesk@njoyn.com> on behalf of QXT <help.candidate@njoyn.com>
 Sent: Monday, July 6, 2026 12:21 PM
 To: Jordan Avery <jordan@seeker.example>
 Subject: Job Application Acknowledgement - Director, Generative AI
 
 Dear Jordan Avery
-Thank you for your interest in a career with CGI. We are pleased to confirm the receipt of your resume.`;
+Thank you for your interest in a career with QXT. We are pleased to confirm the receipt of your resume.`;
 
     // Parser: skip the outer forwarder (you), resolve the "on behalf of" employer.
     const meta = parseForwardedEmail(
@@ -157,9 +157,9 @@ Thank you for your interest in a career with CGI. We are pleased to confirm the 
       textBody,
     );
     expect(meta.originalSenderEmail).toBe('help.candidate@njoyn.com');
-    expect(meta.originalCompany).toBe('CGI');
+    expect(meta.originalCompany).toBe('QXT');
 
-    // End-to-end: unwrapped content classifies as a confirmation, company CGI.
+    // End-to-end: unwrapped content classifies as a confirmation, company QXT.
     const classified = classificationInputFromEmail({
       subject: 'Fw: Job Application Acknowledgement - Director, Generative AI',
       fromEmail: 'jordan@seeker.example',
@@ -171,7 +171,7 @@ Thank you for your interest in a career with CGI. We are pleased to confirm the 
       textBody: classified.textBody,
     });
     expect(result.classification).toBe('Application Confirmation');
-    expect(result.companyName).toBe('CGI');
+    expect(result.companyName).toBe('QXT');
   });
 
   it('classifies forwarded Lumenfield interview confirmation using original sender and body', () => {
