@@ -149,7 +149,7 @@ export function isInboundEmailDeleted(
 }
 
 export function inboundEmailBelongsToUser(
-  email: typeof inboundEmails.$inferSelect,
+  email: Pick<typeof inboundEmails.$inferSelect, 'fromEmail' | 'toEmail'>,
   userEmail: string,
   contactEmails: Set<string>,
   otherUserEmails: Set<string>,
@@ -240,7 +240,7 @@ function listPendingApprovalsForEmail(
 
 function toListItem(
   db: Db,
-  row: typeof inboundEmails.$inferSelect,
+  row: ListRow,
 ): InboundEmailListItem {
   const needsApproval = emailNeedsApproval(db, row.id, row.processingStatus);
   return {
@@ -287,7 +287,7 @@ function parseFilterDate(value: string): Date | null {
 }
 
 function matchesFilters(
-  row: typeof inboundEmails.$inferSelect,
+  row: ListRow,
   options: ListInboundEmailsOptions,
 ): boolean {
   if (options.processed !== undefined && row.processed !== options.processed) {
@@ -317,6 +317,25 @@ function matchesFilters(
   return true;
 }
 
+const listColumns = {
+  id: inboundEmails.id,
+  subject: inboundEmails.subject,
+  fromEmail: inboundEmails.fromEmail,
+  toEmail: inboundEmails.toEmail,
+  receivedAt: inboundEmails.receivedAt,
+  processed: inboundEmails.processed,
+  classification: inboundEmails.classification,
+  classificationConfidence: inboundEmails.classificationConfidence,
+  suggestedAction: inboundEmails.suggestedAction,
+  requiresResponse: inboundEmails.requiresResponse,
+  processedAt: inboundEmails.processedAt,
+  processingStatus: inboundEmails.processingStatus,
+  processingError: inboundEmails.processingError,
+  lastProcessedAt: inboundEmails.lastProcessedAt,
+  deletedAt: inboundEmails.deletedAt,
+};
+type ListRow = { [K in keyof typeof listColumns]: (typeof inboundEmails.$inferSelect)[K] };
+
 export function listInboundEmailsForUser(
   db: Db,
   userId: string,
@@ -326,14 +345,16 @@ export function listInboundEmailsForUser(
   const offset = Math.max(options.offset ?? 0, 0);
   const { userEmail, contactEmails, otherUserEmails } = getUserEmailContext(db, userId);
 
+  // The summary columns only: `payload` (the raw message, with attachments)
+  // can be megabytes per email and the list never shows it.
   const filtered = db
-    .select()
+    .select(listColumns)
     .from(inboundEmails)
     .all()
     .filter((row) => !isInboundEmailDeleted(row))
     .filter((row) => inboundEmailBelongsToUser(row, userEmail, contactEmails, otherUserEmails))
     .filter((row) => matchesFilters(row, options));
-  const isHidden = (row: typeof inboundEmails.$inferSelect) =>
+  const isHidden = (row: ListRow) =>
     !options.includeNotJobRelated && row.classification === 'Not Job Related';
   const hiddenCount = filtered.filter(isHidden).length;
   const matched = filtered
@@ -448,7 +469,7 @@ export function markInboundEmailProcessedForUser(
     .where(eq(inboundEmails.id, id))
     .run();
 
-  return toListItem(db, { ...row, processed, updatedAt: timestamp });
+  return toListItem(db, { ...row, processed });
 }
 
 export function softDeleteInboundEmailForUser(
