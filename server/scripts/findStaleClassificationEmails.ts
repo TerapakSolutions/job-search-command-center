@@ -94,7 +94,7 @@ function main(): void {
     return;
   }
 
-  // Strongest signal (an actual mis-bucket like the reported Pathstream email)
+  // Strongest signal (an actual mis-bucket like the reported Lumenfield email)
   // vs. the broader "no interview detected" set — surfaced so review can focus.
   const strong = rows.filter(
     (r) => r.classification === 'Other' || r.classification === null,

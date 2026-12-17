@@ -6,18 +6,18 @@ import { splitForwardBundle } from './forwardBundleSplitter.js';
 const SINGLE_FORWARD_PAYLOAD = {
   From: 'seeker@example.com',
   OriginalRecipient: 'seeker@example.com',
-  Subject: 'Fwd: Thank you for applying to Vetcove!',
+  Subject: 'Fwd: Thank you for applying to Kibblecove!',
   MessageID: 'single-1',
   TextBody: `Begin forwarded message:
 
-From: Vetcove Hiring <no-reply@ashbyhq.com>
-Subject: Thank you for applying to Vetcove!
+From: Kibblecove Hiring <no-reply@ashbyhq.com>
+Subject: Thank you for applying to Kibblecove!
 Date: July 13, 2026 at 7:30:26 AM PDT
 To: seeker@example.com
 
 Hi Alex,
 
-Thanks for applying to the Engineering Manager role at Vetcove.`,
+Thanks for applying to the Engineering Manager role at Kibblecove.`,
 };
 
 // A recruiter forwarded us a message from the employer; we then forwarded
@@ -54,7 +54,7 @@ const REPLY_HISTORY_PAYLOAD = {
   MessageID: 'reply-1',
   TextBody: `Begin forwarded message:
 
-From: Vanessa Recruiter <vanessa@judge.com>
+From: Vanessa Recruiter <vanessa@staffco.example>
 Subject: Re: Manager, IT Programming
 Date: October 21, 2026 at 8:20:08 AM PDT
 To: seeker@example.com

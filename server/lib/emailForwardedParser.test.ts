@@ -33,7 +33,7 @@ Thank you for your application to Software Engineer at PwC.`;
   });
 
   it('extracts Outlook-style forwarded headers', () => {
-    const textBody = `From: TELUS Careers <careers@telus.com>
+    const textBody = `From: NORTHWIRE Careers <careers@northwire.example>
 Sent: Monday, July 1, 2026 10:15 AM
 To: jordan@seeker.example
 Subject: Application received
@@ -47,32 +47,32 @@ We received your application.`;
     );
 
     expect(result.isForwarded).toBe(true);
-    expect(result.originalSenderEmail).toBe('careers@telus.com');
+    expect(result.originalSenderEmail).toBe('careers@northwire.example');
     expect(result.originalSubject).toBe('Application received');
   });
 
-  it('extracts Pathstream interview confirmation from forwarded block', () => {
+  it('extracts Lumenfield interview confirmation from forwarded block', () => {
     const textBody = `---------- Forwarded message ---------
-From: John Hardin <jhardin@pathstream.com>
+From: John Quillby <jquillby@lumenfield.example>
 Date: Mon, Jul 1, 2026 at 2:00 PM
-Subject: Pathstream | Interview Confirmation for Engineering Manager
+Subject: Lumenfield | Interview Confirmation for Engineering Manager
 To: seeker@example.com
 
-Your interview with Pathstream for the Engineering Manager position is confirmed for July 5, 2026 at 2:00 PM PT.`;
+Your interview with Lumenfield for the Engineering Manager position is confirmed for July 5, 2026 at 2:00 PM PT.`;
 
     const result = parseForwardedEmail(
-      'Fwd: Pathstream | Interview Confirmation for Engineering Manager',
+      'Fwd: Lumenfield | Interview Confirmation for Engineering Manager',
       'jordan@seeker.example',
       textBody,
     );
 
     expect(result.isForwarded).toBe(true);
-    expect(result.originalSenderEmail).toBe('jhardin@pathstream.com');
-    expect(result.originalSenderName).toBe('John Hardin');
+    expect(result.originalSenderEmail).toBe('jquillby@lumenfield.example');
+    expect(result.originalSenderName).toBe('John Quillby');
     expect(result.originalSubject).toBe(
-      'Pathstream | Interview Confirmation for Engineering Manager',
+      'Lumenfield | Interview Confirmation for Engineering Manager',
     );
-    expect(result.originalCompany).toBe('Pathstream');
+    expect(result.originalCompany).toBe('Lumenfield');
     expect(result.originalBody).toContain('confirmed for July 5, 2026');
   });
 });
@@ -80,7 +80,7 @@ Your interview with Pathstream for the Engineering Manager position is confirmed
 describe('classificationInputFromEmail', () => {
   it('uses original body and sender for forwarded application confirmations', () => {
     const textBody = `---------- Forwarded message ---------
-From: Omada Health <no-reply@omadahealth.com>
+From: Solace Health <no-reply@solacehealth.example>
 Date: Tue, Jul 1, 2026 at 8:00 AM
 Subject: Confirming your application
 To: jordan@seeker.example
@@ -93,7 +93,7 @@ Confirming your application for Product Manager.`;
       textBody,
     });
 
-    expect(input.fromEmail).toBe('no-reply@omadahealth.com');
+    expect(input.fromEmail).toBe('no-reply@solacehealth.example');
     expect(input.subject).toBe('Confirming your application');
     expect(input.textBody).toContain('Confirming your application');
   });
@@ -174,17 +174,17 @@ Thank you for your interest in a career with CGI. We are pleased to confirm the 
     expect(result.companyName).toBe('CGI');
   });
 
-  it('classifies forwarded Pathstream interview confirmation using original sender and body', () => {
+  it('classifies forwarded Lumenfield interview confirmation using original sender and body', () => {
     const textBody = `---------- Forwarded message ---------
-From: John Hardin <jhardin@pathstream.com>
+From: John Quillby <jquillby@lumenfield.example>
 Date: Mon, Jul 1, 2026 at 2:00 PM
-Subject: Pathstream | Interview Confirmation for Engineering Manager
+Subject: Lumenfield | Interview Confirmation for Engineering Manager
 To: seeker@example.com
 
-Your interview with Pathstream for the Engineering Manager position is confirmed for July 5, 2026 at 2:00 PM PT.`;
+Your interview with Lumenfield for the Engineering Manager position is confirmed for July 5, 2026 at 2:00 PM PT.`;
 
     const classified = classificationInputFromEmail({
-      subject: 'Fwd: Pathstream | Interview Confirmation for Engineering Manager',
+      subject: 'Fwd: Lumenfield | Interview Confirmation for Engineering Manager',
       fromEmail: 'jordan@seeker.example',
       textBody,
     });
@@ -196,7 +196,7 @@ Your interview with Pathstream for the Engineering Manager position is confirmed
     });
 
     expect(result.classification).toBe('Scheduling');
-    expect(result.companyName).toBe('Pathstream');
+    expect(result.companyName).toBe('Lumenfield');
     expect(result.positionTitle).toBe('Engineering Manager');
     expect(result.interviewDatetime).toMatch(/^2026-07-05/);
   });

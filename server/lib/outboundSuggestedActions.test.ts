@@ -47,7 +47,7 @@ describe('suggested action on the forwarder\'s own reply', () => {
     mockLlm.mockResolvedValue(llmResult({}));
     const result = await classifyEmailContent({ subject: SUBJECT, fromEmail: FORWARDER, textBody: FOLLOW_UP });
     expect(result.classification).toBe('Follow-up Required');
-    expect(result.suggestedAction).toBe('Wait for Ravi Kumar to reply');
+    expect(result.suggestedAction).toBe('Wait for Ravi Kestwal to reply');
     expect(result.requiresResponse).toBe(false);
   });
 
@@ -84,7 +84,7 @@ describe('suggested action on the forwarder\'s own reply', () => {
     mockLlm.mockResolvedValue(llmResult({ suggestedAction: 'Reply with your availability' }));
     const result = await classifyEmailContent({
       subject: 'Following up',
-      fromEmail: 'ravi.kumar@acmestaffing.example',
+      fromEmail: 'ravi.kestwal@acmestaffing.example',
       textBody: 'Hi Jordan, following up on the role. Any update?',
     });
     expect(result.suggestedAction).toBe('Reply with your availability');
@@ -141,7 +141,7 @@ describe('next actions on the forwarder\'s own reply', () => {
       subject: 'Fw: Following up',
       payload: JSON.stringify({
         TextBody:
-          '________________________________\nFrom: Ravi Kumar <ravi.kumar@acmestaffing.example>\nSent: Tuesday, 10 November 2026 05:49:19\nTo: Jordan Avery <jordan@seeker.example>\nSubject: Following up\n\nHi Jordan, any update?',
+          '________________________________\nFrom: Ravi Kestwal <ravi.kestwal@acmestaffing.example>\nSent: Tuesday, 10 November 2026 05:49:19\nTo: Jordan Avery <jordan@seeker.example>\nSubject: Following up\n\nHi Jordan, any update?',
       }),
       classification: 'Follow-up Required',
       classificationConfidence: 85,

@@ -64,15 +64,15 @@ describe('aiDraftReplyFromEmail', () => {
     const db = createTestDb();
     const userId = seedTestUser(db, { email: 'seeker@example.com', name: 'Sam Seeker' });
     const emailId = seedInboundEmail(db, {
-      fromEmail: 'nick@afresh.example',
+      fromEmail: 'nick@verdella.example',
       toEmail: 'seeker@example.com',
-      payload: payload('Hi Sam, are you free for an interview?', 'Nick Gasparro'),
+      payload: payload('Hi Sam, are you free for an interview?', 'Nick Tamberlin'),
     });
 
     const result = await aiDraftReplyFromEmail(db, userId, emailId);
 
     expect(result?.source).toBe('llm');
-    expect(prompts[0].replyTo).toEqual({ name: 'Nick Gasparro', email: 'nick@afresh.example' });
+    expect(prompts[0].replyTo).toEqual({ name: 'Nick Tamberlin', email: 'nick@verdella.example' });
     expect(prompts[0].lastMessageFromUser).toBe(false);
     expect(prompts[0].userName).toBe('Sam Seeker');
   });
@@ -91,7 +91,7 @@ describe('aiDraftReplyFromEmail', () => {
     await aiDraftReplyFromEmail(db, userId, emailId);
 
     const replyTo = prompts[0].replyTo as { email: string };
-    expect(replyTo.email).toBe('ravi.kumar@acmestaffing.example');
+    expect(replyTo.email).toBe('ravi.kestwal@acmestaffing.example');
     expect(prompts[0].lastMessageFromUser).toBe(true);
   });
 
@@ -102,14 +102,14 @@ describe('aiDraftReplyFromEmail', () => {
     const body = `________________________________
 From: Jordan Avery <jordan@seeker.example>
 Sent: Tuesday, 10 November 2026 07:03:47
-To: Nick Gasparro <nick@afresh.example>
-Subject: Afresh Interview Request
+To: Nick Tamberlin <nick@verdella.example>
+Subject: Verdella Interview Request
 
 Hi Nick, just checking in on next steps.
 
 Jordan`;
     const emailId = seedInboundEmail(db, {
-      subject: 'Fw: Afresh Interview Request',
+      subject: 'Fw: Verdella Interview Request',
       fromEmail: FORWARDER,
       toEmail: FORWARDER,
       payload: payload(body),
@@ -119,7 +119,7 @@ Jordan`;
 
     // The parser keeps only the address for To:; the prompt falls back to
     // the recruiter name.
-    expect(prompts[0].replyTo).toEqual({ name: null, email: 'nick@afresh.example' });
+    expect(prompts[0].replyTo).toEqual({ name: null, email: 'nick@verdella.example' });
     expect(prompts[0].lastMessageFromUser).toBe(true);
   });
 
@@ -128,7 +128,7 @@ Jordan`;
     const db = createTestDb();
     const userId = seedTestUser(db, { email: 'seeker@example.com', name: 'Sam Seeker' });
     const emailId = seedInboundEmail(db, {
-      subject: 'Note to self: follow up with Afresh',
+      subject: 'Note to self: follow up with Verdella',
       fromEmail: 'Sam Seeker <seeker@example.com>',
       toEmail: 'jobinfo@jobs.terapak.com',
       payload: payload('Remember to follow up with Nick.', 'Sam Seeker'),
@@ -144,7 +144,7 @@ Jordan`;
   // parses as "forwarded"; the recruiter must stay the recipient.
   it.each([
     ['To only', ''],
-    ['with a Cc', 'Cc: Boss <boss@afresh.example>\n'],
+    ['with a Cc', 'Cc: Boss <boss@verdella.example>\n'],
   ])('replies to the recruiter of a direct reply that quotes the user (%s)', async (_label, cc) => {
     const prompts = mockOpenAi();
     const db = createTestDb();
@@ -156,38 +156,38 @@ Nick
 ________________________________
 From: Sam Seeker <seeker@example.com>
 Sent: Tuesday, 10 November 2026 07:03:47
-To: Nick Gasparro <nick@afresh.example>
-${cc}Subject: Afresh Interview Request
+To: Nick Tamberlin <nick@verdella.example>
+${cc}Subject: Verdella Interview Request
 
 Hi Nick, I'm free Thursday afternoon.
 
 Sam`;
     const emailId = seedInboundEmail(db, {
-      subject: 'RE: Afresh Interview Request',
-      fromEmail: 'nick@afresh.example',
+      subject: 'RE: Verdella Interview Request',
+      fromEmail: 'nick@verdella.example',
       toEmail: 'seeker@example.com',
-      payload: payload(body, 'Nick Gasparro'),
+      payload: payload(body, 'Nick Tamberlin'),
     });
 
     await aiDraftReplyFromEmail(db, userId, emailId);
 
-    expect(prompts[0].replyTo).toEqual({ name: 'Nick Gasparro', email: 'nick@afresh.example' });
+    expect(prompts[0].replyTo).toEqual({ name: 'Nick Tamberlin', email: 'nick@verdella.example' });
     expect(prompts[0].lastMessageFromUser).toBe(false);
   });
 
   // Fable second re-review: the user's forward of a recruiter's email must
   // reply to the recruiter whatever the subject prefix.
-  it.each([['Fw: Afresh Interview Request'], ['WG: Afresh Interview Request'], ['[EXT] Fwd: Afresh'], ['Afresh - please read']])(
+  it.each([['Fw: Verdella Interview Request'], ['WG: Verdella Interview Request'], ['[EXT] Fwd: Verdella'], ['Verdella - please read']])(
     'replies to the recruiter of a forward the user sent with subject %s',
     async (subject) => {
       const prompts = mockOpenAi();
       const db = createTestDb();
       const userId = seedTestUser(db, { email: FORWARDER });
       const body = `________________________________
-From: Nick Gasparro <nick@afresh.example>
+From: Nick Tamberlin <nick@verdella.example>
 Sent: Tuesday, 10 November 2026 07:03:47
 To: Jordan Avery <jordan@seeker.example>
-Subject: Afresh Interview Request
+Subject: Verdella Interview Request
 
 Hi Jordan, are you free for an interview next week?
 
@@ -201,7 +201,7 @@ Nick`;
 
       await aiDraftReplyFromEmail(db, userId, emailId);
 
-      expect((prompts[0].replyTo as { email: string }).email).toBe('nick@afresh.example');
+      expect((prompts[0].replyTo as { email: string }).email).toBe('nick@verdella.example');
       expect(prompts[0].lastMessageFromUser).toBe(false);
     },
   );
@@ -215,20 +215,20 @@ Nick`;
 ________________________________
 From: Sam Seeker <seeker@example.com>
 Sent: Tuesday, 10 November 2026 07:03:47
-To: Nick Gasparro <nick@afresh.example>
-Subject: Afresh Interview Request
+To: Nick Tamberlin <nick@verdella.example>
+Subject: Verdella Interview Request
 
 Hi Nick, I'm free Thursday afternoon.`;
     const emailId = seedInboundEmail(db, {
-      subject: 'FW: Afresh Interview Request',
-      fromEmail: 'nick@afresh.example',
+      subject: 'FW: Verdella Interview Request',
+      fromEmail: 'nick@verdella.example',
       toEmail: 'seeker@example.com',
-      payload: payload(body, 'Nick Gasparro'),
+      payload: payload(body, 'Nick Tamberlin'),
     });
 
     await aiDraftReplyFromEmail(db, userId, emailId);
 
-    expect(prompts[0].replyTo).toEqual({ name: 'Nick Gasparro', email: 'nick@afresh.example' });
+    expect(prompts[0].replyTo).toEqual({ name: 'Nick Tamberlin', email: 'nick@verdella.example' });
     expect(prompts[0].lastMessageFromUser).toBe(false);
   });
 
@@ -239,29 +239,29 @@ Hi Nick, I'm free Thursday afternoon.`;
     const body = `Sam, see the hiring manager's note below.
 
 ________________________________
-From: Hannah Manager <hannah@afresh.example>
+From: Hannah Manager <hannah@verdella.example>
 Sent: Tuesday, 10 November 2026 07:03:47
-To: Nick Gasparro <nick@afresh.example>
-Subject: Afresh Interview Request
+To: Nick Tamberlin <nick@verdella.example>
+Subject: Verdella Interview Request
 
 Nick, can Sam do Thursday?`;
     const emailId = seedInboundEmail(db, {
-      subject: 'FW: Afresh Interview Request',
-      fromEmail: 'nick@afresh.example',
+      subject: 'FW: Verdella Interview Request',
+      fromEmail: 'nick@verdella.example',
       toEmail: 'seeker@example.com',
-      payload: payload(body, 'Nick Gasparro'),
+      payload: payload(body, 'Nick Tamberlin'),
     });
 
     await aiDraftReplyFromEmail(db, userId, emailId);
 
-    expect(prompts[0].replyTo).toEqual({ name: 'Nick Gasparro', email: 'nick@afresh.example' });
+    expect(prompts[0].replyTo).toEqual({ name: 'Nick Tamberlin', email: 'nick@verdella.example' });
     expect(prompts[0].lastMessageFromUser).toBe(false);
   });
 
   it.each([
     ['the inbound address', 'Jobs Inbox <jobinfo@jobs.terapak.com>', null, null],
-    ['a name only', 'Nick Gasparro', 'Nick Gasparro', null],
-    ['the user and then Nick', 'Jordan <jordan@seeker.example>; Nick <nick@afresh.example>', null, 'nick@afresh.example'],
+    ['a name only', 'Nick Tamberlin', 'Nick Tamberlin', null],
+    ['the user and then Nick', 'Jordan <jordan@seeker.example>; Nick <nick@verdella.example>', null, 'nick@verdella.example'],
   ])('never writes to the user or the inbox when the forwarded To: is %s', async (_label, to, name, email) => {
     const prompts = mockOpenAi();
     const db = createTestDb();
@@ -270,11 +270,11 @@ Nick, can Sam do Thursday?`;
 From: Jordan Avery <jordan@seeker.example>
 Sent: Tuesday, 10 November 2026 07:03:47
 To: ${to}
-Subject: Afresh Interview Request
+Subject: Verdella Interview Request
 
 Hi, just checking in on next steps.`;
     const emailId = seedInboundEmail(db, {
-      subject: 'Fw: Afresh Interview Request',
+      subject: 'Fw: Verdella Interview Request',
       fromEmail: FORWARDER,
       toEmail: 'jobinfo@jobs.terapak.com',
       payload: payload(body),
@@ -359,7 +359,7 @@ Hi, just checking in on next steps.`;
 
     function seedScreenedApplication(db: ReturnType<typeof createTestDb>, userId: string) {
       const appId = seedApplication(db, userId, {
-        company: 'Afresh',
+        company: 'Verdella',
         roleTitle: 'Senior Engineering Manager',
         status: 'recruiter_screen',
         agency: 'Code Talent',
@@ -387,10 +387,10 @@ Hi, just checking in on next steps.`;
       const db = createTestDb();
       const userId = seedTestUser(db, { email: 'seeker@example.com' });
       const emailId = seedInboundEmail(db, {
-        fromEmail: 'nick@afresh.example',
+        fromEmail: 'nick@verdella.example',
         toEmail: 'seeker@example.com',
         receivedAt: '2026-11-11T06:33:06.000Z',
-        payload: payload('Please book a screen with the Calendly link.', 'Nick Gasparro'),
+        payload: payload('Please book a screen with the Calendly link.', 'Nick Tamberlin'),
       });
       const appId = seedScreenedApplication(db, userId);
       expect(setEmailApplicationLink(db, userId, emailId, appId)).toBe(true);
@@ -470,10 +470,10 @@ Hi, just checking in on next steps.`;
       const db = createTestDb();
       const userId = seedTestUser(db, { email: 'seeker@example.com' });
       const emailId = seedInboundEmail(db, {
-        fromEmail: 'nick@afresh.example',
+        fromEmail: 'nick@verdella.example',
         toEmail: 'seeker@example.com',
         receivedAt: '2026-11-18T17:00:00.000Z',
-        payload: payload('The client wants to meet. Send me a few times.', 'Nick Gasparro'),
+        payload: payload('The client wants to meet. Send me a few times.', 'Nick Tamberlin'),
       });
       const appId = seedScreenedApplication(db, userId);
       setEmailApplicationLink(db, userId, emailId, appId);
@@ -506,14 +506,14 @@ Hi, just checking in on next steps.`;
       const db = createTestDb();
       const userId = seedTestUser(db, { email: FORWARDER });
       const body = `________________________________
-From: Nick Gasparro <nick@afresh.example>
+From: Nick Tamberlin <nick@verdella.example>
 Sent: Tuesday, 10 November 2026 22:33:00
 To: Jordan Avery <jordan@seeker.example>
-Subject: Afresh Interview Request
+Subject: Verdella Interview Request
 
 Please book a screen with the Calendly link.`;
       const emailId = seedInboundEmail(db, {
-        subject: 'Fw: Afresh Interview Request',
+        subject: 'Fw: Verdella Interview Request',
         fromEmail: FORWARDER,
         toEmail: FORWARDER,
         receivedAt: '2026-11-19T16:00:00.000Z',
@@ -537,15 +537,15 @@ Please book a screen with the Calendly link.`;
 
 From: Sam Seeker <seeker@example.com>
 Sent: Monday, 2 November 2026 09:00:00
-To: Nick Gasparro <nick@afresh.example>
-Subject: RE: Afresh
+To: Nick Tamberlin <nick@verdella.example>
+Subject: RE: Verdella
 
 Checking in on next steps.`;
       const emailId = seedInboundEmail(db, {
-        fromEmail: 'nick@afresh.example',
+        fromEmail: 'nick@verdella.example',
         toEmail: 'seeker@example.com',
         receivedAt: '2026-11-18T17:00:00.000Z',
-        payload: payload(body, 'Nick Gasparro'),
+        payload: payload(body, 'Nick Tamberlin'),
       });
       db.update(inboundEmails)
         .set({ originalSentAt: '2026-11-02T17:00:00.000Z' })
@@ -634,16 +634,16 @@ describe('reply addressing for Open in Outlook (#127)', () => {
     const db = createTestDb();
     const userId = seedTestUser(db, { email: 'seeker@example.com' });
     const emailId = seedInboundEmail(db, {
-      subject: 'Afresh Interview Request',
-      fromEmail: 'nick@afresh.example',
+      subject: 'Verdella Interview Request',
+      fromEmail: 'nick@verdella.example',
       toEmail: 'seeker@example.com',
-      payload: payload('Hi Sam, are you free?', 'Nick Gasparro'),
+      payload: payload('Hi Sam, are you free?', 'Nick Tamberlin'),
     });
 
     const result = await aiDraftReplyFromEmail(db, userId, emailId);
 
-    expect(result?.replyTo).toEqual({ name: 'Nick Gasparro', email: 'nick@afresh.example' });
-    expect(result?.replySubject).toBe('Re: Afresh Interview Request');
+    expect(result?.replyTo).toEqual({ name: 'Nick Tamberlin', email: 'nick@verdella.example' });
+    expect(result?.replySubject).toBe('Re: Verdella Interview Request');
   });
 
   it("addresses the user's forward to the original sender, never the user", async () => {
@@ -651,14 +651,14 @@ describe('reply addressing for Open in Outlook (#127)', () => {
     const db = createTestDb();
     const userId = seedTestUser(db, { email: FORWARDER });
     const body = `________________________________
-From: Nick Gasparro <nick@afresh.example>
+From: Nick Tamberlin <nick@verdella.example>
 Sent: Tuesday, 10 November 2026 22:33:00
 To: Jordan Avery <jordan@seeker.example>
-Subject: Afresh Interview Request
+Subject: Verdella Interview Request
 
 Please book a screen.`;
     const emailId = seedInboundEmail(db, {
-      subject: 'Fw: Afresh Interview Request',
+      subject: 'Fw: Verdella Interview Request',
       fromEmail: FORWARDER,
       toEmail: FORWARDER,
       payload: payload(body),
@@ -666,15 +666,15 @@ Please book a screen.`;
 
     const result = await aiDraftReplyFromEmail(db, userId, emailId);
 
-    expect(result?.replyTo.email).toBe('nick@afresh.example');
-    expect(result?.replySubject).toBe('Re: Afresh Interview Request');
+    expect(result?.replyTo.email).toBe('nick@verdella.example');
+    expect(result?.replySubject).toBe('Re: Verdella Interview Request');
   });
 
   it.each([
-    ['Afresh Interview Request', 'Re: Afresh Interview Request'],
-    ['RE: Afresh', 'Re: Afresh'],
-    ['Fw: RE: Afresh', 'Re: Afresh'],
-    ['FWD:  Afresh', 'Re: Afresh'],
+    ['Verdella Interview Request', 'Re: Verdella Interview Request'],
+    ['RE: Verdella', 'Re: Verdella'],
+    ['Fw: RE: Verdella', 'Re: Verdella'],
+    ['FWD:  Verdella', 'Re: Verdella'],
     ['', 'Re:'],
   ])('replySubjectFor(%p) is %p', (subject, expected) => {
     expect(replySubjectFor(subject)).toBe(expected);
@@ -685,14 +685,14 @@ Please book a screen.`;
     const db = createTestDb();
     const userId = seedTestUser(db, { email: FORWARDER });
     const body = `________________________________
-From: Nick Gasparro <nick@afresh.example, eve@other.example>
+From: Nick Tamberlin <nick@verdella.example, eve@other.example>
 Sent: Tuesday, 10 November 2026 22:33:00
 To: Jordan Avery <jordan@seeker.example>
-Subject: Afresh Interview Request
+Subject: Verdella Interview Request
 
 Please book a screen.`;
     const emailId = seedInboundEmail(db, {
-      subject: 'Fw: Afresh Interview Request',
+      subject: 'Fw: Verdella Interview Request',
       fromEmail: FORWARDER,
       toEmail: FORWARDER,
       payload: payload(body),
@@ -700,7 +700,7 @@ Please book a screen.`;
 
     const result = await aiDraftReplyFromEmail(db, userId, emailId);
 
-    expect(result?.replyTo.email).toBe('nick@afresh.example');
+    expect(result?.replyTo.email).toBe('nick@verdella.example');
   });
 
   it('leaves the recipient empty when the user wrote the only message and no one else is named', async () => {

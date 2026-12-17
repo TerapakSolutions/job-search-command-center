@@ -10,7 +10,7 @@ import { createTestDb, seedApplication, seedInboundEmail, seedTestUser } from '.
 
 /**
  * End-to-end verification of the downstream behavior for issue #14's fix,
- * using the real production shape (Pathstream email, unrelated terapak.com
+ * using the real production shape (Lumenfield email, unrelated terapak.com
  * junk application with a contact whose email happens to match the sender).
  *
  * Confirms what actually happens once the matcher no longer bypasses
@@ -37,8 +37,8 @@ describe('matcher confidence-threshold fix — real downstream behavior (issue #
         id: createId(),
         userId,
         applicationId: junkAppId,
-        name: 'Jon Hardin',
-        email: 'jhardin@pathstream.com',
+        name: 'Jon Quillby',
+        email: 'jquillby@lumenfield.example',
         linkedIn: '',
         messageNotes: '',
         nextAction: '',
@@ -48,12 +48,12 @@ describe('matcher confidence-threshold fix — real downstream behavior (issue #
       .run();
 
     const emailId = seedInboundEmail(db, {
-      fromEmail: 'jhardin@pathstream.com',
+      fromEmail: 'jquillby@lumenfield.example',
       classification: 'Scheduling',
       classificationConfidence: 88,
-      companyName: 'Pathstream',
+      companyName: 'Lumenfield',
       positionTitle: 'Engineering Manager',
-      recruiterName: 'Jon Hardin',
+      recruiterName: 'Jon Quillby',
       interviewDetected: true,
       interviewDatetime: '2026-07-07T18:00:00.000Z',
     });

@@ -47,14 +47,14 @@ describe.each([
   it('rules path (no LLM)', async () => {
     mockLlm.mockResolvedValue(null);
     const result = await classifyEmailContent({ subject: SUBJECT, fromEmail: FORWARDER, textBody: body });
-    expect(result.recruiterName).toBe('Ravi Kumar');
+    expect(result.recruiterName).toBe('Ravi Kestwal');
     expect(result.companyName).not.toBe('Seeker');
   });
 
   it('LLM names the forwarder as recruiter and company', async () => {
     mockLlm.mockResolvedValue(llmResult({ recruiterName: 'Jordan Avery', companyName: 'Seeker' }));
     const result = await classifyEmailContent({ subject: SUBJECT, fromEmail: FORWARDER, textBody: body });
-    expect(result.recruiterName).toBe('Ravi Kumar');
+    expect(result.recruiterName).toBe('Ravi Kestwal');
     expect(result.companyName).not.toBe('Seeker');
   });
 
@@ -62,6 +62,6 @@ describe.each([
     mockLlm.mockResolvedValue(llmResult({ companyName: 'Client Co' }));
     const result = await classifyEmailContent({ subject: SUBJECT, fromEmail: FORWARDER, textBody: body });
     expect(result.companyName).toBe('Client Co');
-    expect(result.recruiterName).toBe('Ravi Kumar');
+    expect(result.recruiterName).toBe('Ravi Kestwal');
   });
 });

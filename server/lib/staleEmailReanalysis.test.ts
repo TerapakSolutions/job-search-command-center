@@ -4,7 +4,7 @@ import { inboundEmails, interviews } from '../db/schema.js';
 import { processInboundEmail } from './inboundEmailProcessingService.js';
 import { createTestDb, seedApplication, seedInboundEmail, seedTestUser } from './testDb.js';
 
-// Mirror the Pathstream regression's deterministic setup: force the rule-based
+// Mirror the Lumenfield regression's deterministic setup: force the rule-based
 // classifier (LLM off) so the outcome is stable.
 jest.mock('./emailClassificationEngine.js', () => {
   const actual = jest.requireActual(
@@ -17,14 +17,14 @@ jest.mock('./emailClassificationEngine.js', () => {
 });
 
 const FORWARDED_BODY = `---------- Forwarded message ---------
-From: John Hardin <jhardin@pathstream.com>
+From: John Quillby <jquillby@lumenfield.example>
 Date: Mon, Jul 1, 2026 at 2:00 PM
-Subject: Pathstream | Interview Confirmation for Engineering Manager
+Subject: Lumenfield | Interview Confirmation for Engineering Manager
 To: seeker@example.com
 
 Hi,
 
-Your interview with Pathstream for the Engineering Manager position is confirmed for July 5, 2026 at 2:00 PM PT.
+Your interview with Lumenfield for the Engineering Manager position is confirmed for July 5, 2026 at 2:00 PM PT.
 
 Thanks,
 John`;
@@ -34,8 +34,8 @@ describe('reanalyzing a stale pre-fix email (verification for AC#3)', () => {
     const db = createTestDb();
     const userId = seedTestUser(db, { email: 'seeker@example.com' });
     const appId = seedApplication(db, userId, {
-      id: 'app-pathstream-em',
-      company: 'Pathstream',
+      id: 'app-lumenfield-em',
+      company: 'Lumenfield',
       roleTitle: 'Engineering Manager',
       status: 'recruiter_screen',
     });
@@ -43,10 +43,10 @@ describe('reanalyzing a stale pre-fix email (verification for AC#3)', () => {
     // Seed the email in the STALE state it would hold from pre-fix processing:
     // classified "Other", already marked processed, no interview detected.
     const emailId = seedInboundEmail(db, {
-      id: 'email-stale-pathstream',
+      id: 'email-stale-lumenfield',
       toEmail: 'seeker@example.com',
       fromEmail: 'jordan@seeker.example',
-      subject: 'Fw: Pathstream | Interview Confirmation for Engineering Manager',
+      subject: 'Fw: Lumenfield | Interview Confirmation for Engineering Manager',
       payload: JSON.stringify({ TextBody: FORWARDED_BODY }),
       receivedAt: '2026-07-02T15:52:00.000Z',
       classification: 'Other',

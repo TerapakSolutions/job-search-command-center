@@ -49,20 +49,20 @@ describe('contacts and communications from emails you wrote', () => {
       payload: JSON.stringify({ TextBody: outlookOutboundTopNoNote, FromName: 'Jordan Avery' }),
       classification: 'Agreed to Submission',
       classificationConfidence: 85,
-      recruiterName: 'Ravi Kumar',
+      recruiterName: 'Ravi Kestwal',
     });
     // As persisted by classification (the seeder does not set these).
     db.update(inboundEmails)
       .set({
         isForwarded: true,
-        originalSenderEmail: 'ravi.kumar@acmestaffing.example',
-        originalSenderName: 'Ravi Kumar',
+        originalSenderEmail: 'ravi.kestwal@acmestaffing.example',
+        originalSenderName: 'Ravi Kestwal',
       })
       .where(eq(inboundEmails.id, emailId))
       .run();
     createContactFromEmail(db, userId, emailId, appId);
     const saved = db.select().from(contacts).where(eq(contacts.userId, userId)).all();
-    expect(saved.map((c) => c.email)).toEqual(['ravi.kumar@acmestaffing.example']);
+    expect(saved.map((c) => c.email)).toEqual(['ravi.kestwal@acmestaffing.example']);
     const comms = db.select().from(communications).where(eq(communications.applicationId, appId)).all();
     expect(comms.map((c) => c.direction)).toEqual(['outbound']);
   });
@@ -71,17 +71,17 @@ describe('contacts and communications from emails you wrote', () => {
     const { db, userId, appId } = setup();
     const emailId = seedInboundEmail(db, {
       id: 'email-inbound',
-      fromEmail: 'ravi.kumar@acmestaffing.example',
+      fromEmail: 'ravi.kestwal@acmestaffing.example',
       toEmail: ME,
       subject: 'Next steps',
-      payload: JSON.stringify({ TextBody: 'Hi Jordan, can we talk tomorrow?', FromName: 'Ravi Kumar' }),
+      payload: JSON.stringify({ TextBody: 'Hi Jordan, can we talk tomorrow?', FromName: 'Ravi Kestwal' }),
       classification: 'Follow-up Required',
       classificationConfidence: 85,
-      recruiterName: 'Ravi Kumar',
+      recruiterName: 'Ravi Kestwal',
     });
     createContactFromEmail(db, userId, emailId, appId);
     const saved = db.select().from(contacts).where(eq(contacts.userId, userId)).all();
-    expect(saved.map((c) => c.email)).toEqual(['ravi.kumar@acmestaffing.example']);
+    expect(saved.map((c) => c.email)).toEqual(['ravi.kestwal@acmestaffing.example']);
     const comms = db.select().from(communications).where(eq(communications.applicationId, appId)).all();
     expect(comms.map((c) => c.direction)).toEqual(['inbound']);
   });

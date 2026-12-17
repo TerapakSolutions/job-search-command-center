@@ -115,7 +115,7 @@ describe('controls', () => {
     mockLlm.mockResolvedValue(llmResult({ classification: 'Agreed to Submission' }));
     const result = await classifyEmailContent({
       subject: 'Right to represent: Solution Architect',
-      fromEmail: 'ravi.kumar@acmestaffing.example',
+      fromEmail: 'ravi.kestwal@acmestaffing.example',
       textBody:
         'Hi Jordan, please confirm you are open to moving forward and give us the right to represent you for this role.',
     });
@@ -126,7 +126,7 @@ describe('controls', () => {
   it('the rules ignore agreement phrases unless the candidate wrote the message', () => {
     const result = classifyInboundEmailWithRules({
       subject: 'Solution Architect',
-      fromEmail: 'ravi.kumar@acmestaffing.example',
+      fromEmail: 'ravi.kestwal@acmestaffing.example',
       textBody: "Please confirm you're open to moving forward so we can submit you.",
     });
     expect(result.classification).not.toBe('Agreed to Submission');

@@ -14,9 +14,9 @@ const inAWeek = (() => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 })();
 
-const pathstream: Application = {
-  id: 'app-pathstream',
-  company: 'Pathstream',
+const lumenfield: Application = {
+  id: 'app-lumenfield',
+  company: 'Lumenfield',
   roleTitle: 'Engineering Manager',
   jobUrl: '',
   workLocationType: 'remote',
@@ -34,7 +34,7 @@ const pathstream: Application = {
 // Stable state slice (matches how real zustand hands back unchanged
 // references) so selector-derived values don't change identity every render.
 const storeState = {
-  applications: [pathstream],
+  applications: [lumenfield],
   contacts: [] as unknown[],
   interviews: [] as unknown[],
   refreshData: jest.fn().mockResolvedValue(undefined),
@@ -50,11 +50,11 @@ const KEY = 'milestone-last-seen-v2';
 describe('TodayPage milestone celebration', () => {
   afterEach(() => {
     localStorage.clear();
-    storeState.applications = [pathstream];
+    storeState.applications = [lumenfield];
   });
 
   it('celebrates when an application has advanced into a milestone since last seen', async () => {
-    localStorage.setItem(KEY, JSON.stringify({ 'app-pathstream': 'applied' }));
+    localStorage.setItem(KEY, JSON.stringify({ 'app-lumenfield': 'applied' }));
 
     render(
       <MemoryRouter>
@@ -68,16 +68,16 @@ describe('TodayPage milestone celebration', () => {
     expect(banner).toBeTruthy();
     // Company/role named within the celebration itself (also appears in the
     // Upcoming-interviews card, hence scoping to the banner).
-    expect(within(banner).getByText('Pathstream — Engineering Manager')).toBeTruthy();
+    expect(within(banner).getByText('Lumenfield — Engineering Manager')).toBeTruthy();
     // Seen-status is advanced so it won't re-fire next visit.
-    expect(JSON.parse(localStorage.getItem(KEY)!)['app-pathstream']).toBe(
+    expect(JSON.parse(localStorage.getItem(KEY)!)['app-lumenfield']).toBe(
       `interviewing@${inAWeek}`,
     );
   });
 
   it('does not celebrate Interviewing before an interview date exists (R3)', () => {
-    storeState.applications = [{ ...pathstream, interviewDate: null }];
-    localStorage.setItem(KEY, JSON.stringify({ 'app-pathstream': 'applied' }));
+    storeState.applications = [{ ...lumenfield, interviewDate: null }];
+    localStorage.setItem(KEY, JSON.stringify({ 'app-lumenfield': 'applied' }));
 
     render(
       <MemoryRouter>
@@ -89,7 +89,7 @@ describe('TodayPage milestone celebration', () => {
   });
 
   it('does not celebrate an app already at the milestone (no transition)', () => {
-    localStorage.setItem(KEY, JSON.stringify({ 'app-pathstream': `interviewing@${inAWeek}` }));
+    localStorage.setItem(KEY, JSON.stringify({ 'app-lumenfield': `interviewing@${inAWeek}` }));
 
     render(
       <MemoryRouter>
@@ -112,7 +112,7 @@ describe('TodayPage milestone celebration', () => {
     // No confetti on first load...
     expect(screen.queryByText('Interview scheduled!')).toBeNull();
     // ...but the baseline is now recorded for next time.
-    expect(JSON.parse(localStorage.getItem(KEY)!)['app-pathstream']).toBe(
+    expect(JSON.parse(localStorage.getItem(KEY)!)['app-lumenfield']).toBe(
       `interviewing@${inAWeek}`,
     );
   });
