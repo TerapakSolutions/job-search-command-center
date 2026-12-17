@@ -87,17 +87,17 @@ describe('classifyInboundEmailWithRules', () => {
     expect(result.suggestedAction).toContain('Archive');
   });
 
-  it('classifies Pathstream interview confirmation with employer and role extraction', () => {
+  it('classifies Lumenfield interview confirmation with employer and role extraction', () => {
     const result = classifyInboundEmailWithRules({
-      subject: 'Pathstream | Interview Confirmation for Engineering Manager',
-      fromEmail: 'jhardin@pathstream.com',
+      subject: 'Lumenfield | Interview Confirmation for Engineering Manager',
+      fromEmail: 'jquillby@lumenfield.example',
       textBody:
-        'Your interview with Pathstream for the Engineering Manager position is confirmed for July 5, 2026 at 2:00 PM PT.',
+        'Your interview with Lumenfield for the Engineering Manager position is confirmed for July 5, 2026 at 2:00 PM PT.',
     });
 
     expect(result.classification).toBe('Scheduling');
     expect(result.classificationConfidence).toBeGreaterThanOrEqual(75);
-    expect(result.companyName).toBe('Pathstream');
+    expect(result.companyName).toBe('Lumenfield');
     expect(result.positionTitle).toBe('Engineering Manager');
     expect(result.interviewDetected).toBe(true);
     expect(result.interviewDatetime).toMatch(/^2026-07-05/);
@@ -109,12 +109,12 @@ describe('classifyInboundEmailWithRules', () => {
 // says "interview confirmation", so the rules used to file it as "Other".
 const ZOOM_INTERVIEW_INVITE_BODY = `Hi there,
 Nina Recruiter is inviting you to a scheduled Zoom meeting.
-Join Zoom Meeting<https://agency.zoom.us/j/95700000000?from=addon>
+Join Zoom Meeting<https://agency.zoom.us/j/00000000000?from=addon>
 Meeting agenda<https://docs.zoom.us/agenda/doc/abc?from=addon>
 One tap mobile:
-US: +16699006833,,95700000000#
+US: +15550000000,,00000000000#
 Meeting ID:
-957 0000 0000`;
+000 0000 0000`;
 
 describe('classifyInboundEmailWithRules: meeting invites', () => {
   it('treats a scheduled Zoom invite titled as an interview as Scheduling', () => {

@@ -17,7 +17,7 @@ jest.mock('./emailClassificationEngine.js', () => {
 // Real shape (prod, 2026-10-26): a loan "payment is due soon" reminder rode
 // along in a batch forward of job emails.
 const BILL_BODY =
-  'Begin forwarded message:\n\nFrom: Service Finance Company <billing@svcfin.example>\nSubject: A payment is due soon.\nDate: October 20, 2026 at 9:00:00 AM PDT\nTo: seeker@example.com\n\nYour payment of $120.00 is due on 11/01. Log in to pay.';
+  'Begin forwarded message:\n\nFrom: Example Finance Company <billing@examplefinance.example>\nSubject: A payment is due soon.\nDate: October 20, 2026 at 9:00:00 AM PDT\nTo: seeker@example.com\n\nYour payment of $120.00 is due on 11/01. Log in to pay.';
 
 describe('Not Job Related emails', () => {
   it('accepts the classification from the model', () => {
@@ -33,7 +33,7 @@ describe('Not Job Related emails', () => {
     (classifyInboundEmailWithLlm as jest.Mock).mockResolvedValue({
       classification: 'Not Job Related',
       classificationConfidence: 97,
-      companyName: 'Service Finance Company',
+      companyName: 'Example Finance Company',
       positionTitle: null,
       recruiterName: null,
       requiresResponse: true,

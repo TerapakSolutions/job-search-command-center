@@ -34,7 +34,7 @@ type Db = ReturnType<typeof createTestDb>;
 
 const FORWARDER = 'jordan@seeker.example';
 const APP_ID = 'app-grocer';
-const ROLE = 'Senior Engineering Manager, DC Buying';
+const ROLE = 'Senior Engineering Manager, Widget Buying';
 
 // The shape the LLM returned in prod for this email.
 const screeningShape: EmailClassificationResult = {

@@ -44,7 +44,7 @@ const GENERIC_SENDER_LOCAL_PARTS = new Set([
 
 // Some ATS platforms send from an address whose account tenant IS the
 // employer. Workday notifications come from "{tenant}@myworkday.com"
-// (e.g. chamberlain@myworkday.com => Chamberlain), where the sender domain
+// (e.g. quillmoor@myworkday.com => Quillmoor), where the sender domain
 // alone would otherwise be dismissed as an ATS.
 export function extractEmployerFromAtsSender(
   email: string | null | undefined,
@@ -223,7 +223,7 @@ export function extractRoleFromApplicationBody(textBody: string): string | null 
 
 // Role from acknowledgement-style subjects where the title sits after the
 // acknowledgement phrase, e.g. "Job Application Acknowledgement - Director,
-// Generative AI & Intelligent Automation, J0526-0580" -> "Director,
+// Generative AI & Intelligent Automation, J0000-0000" -> "Director,
 // Generative AI & Intelligent Automation". Used as a fallback when the
 // standard "{Company} | {Role}" / interview patterns don't match.
 export function extractRoleFromAcknowledgementSubject(subject: string): string | null {
@@ -237,7 +237,7 @@ export function extractRoleFromAcknowledgementSubject(subject: string): string |
   let role = match?.[1]?.trim();
   if (!role) return null;
 
-  // Strip a trailing requisition/job-ID token (e.g. ", J0526-0580",
+  // Strip a trailing requisition/job-ID token (e.g. ", J0000-0000",
   // "REQ-12345") — must contain 2+ digits so plain trailing words like
   // "Automation" are never eaten.
   role = role.replace(/[,\s]+[A-Za-z]{0,4}-?\d{2,}[-\w]*$/, '').trim();

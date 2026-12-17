@@ -64,7 +64,7 @@ describe('classifyEmailContent', () => {
     expect(result.classification).toBe('Offer');
   });
 
-  it('overrides LLM Other with rule-based interview confirmation for forwarded Pathstream email', async () => {
+  it('overrides LLM Other with rule-based interview confirmation for forwarded Lumenfield email', async () => {
     mockLlm.mockResolvedValue({
       classification: 'Other',
       classificationConfidence: 55,
@@ -80,24 +80,24 @@ describe('classifyEmailContent', () => {
     });
 
     const textBody = `---------- Forwarded message ---------
-From: John Hardin <jhardin@pathstream.com>
+From: John Quillby <jquillby@lumenfield.example>
 Date: Mon, Jul 1, 2026 at 2:00 PM
-Subject: Pathstream | Interview Confirmation for Engineering Manager
+Subject: Lumenfield | Interview Confirmation for Engineering Manager
 To: seeker@example.com
 
-Your interview with Pathstream for the Engineering Manager position is confirmed for July 5, 2026 at 2:00 PM PT.`;
+Your interview with Lumenfield for the Engineering Manager position is confirmed for July 5, 2026 at 2:00 PM PT.`;
 
     const result = await classifyEmailContent({
-      subject: 'Fwd: Pathstream | Interview Confirmation for Engineering Manager',
+      subject: 'Fwd: Lumenfield | Interview Confirmation for Engineering Manager',
       fromEmail: 'jordan@seeker.example',
       textBody,
     });
 
     expect(result.classification).toBe('Scheduling');
     expect(result.classification).not.toBe('Other');
-    expect(result.companyName).toBe('Pathstream');
+    expect(result.companyName).toBe('Lumenfield');
     expect(result.positionTitle).toBe('Engineering Manager');
-    expect(result.recruiterName).toBe('John Hardin');
+    expect(result.recruiterName).toBe('John Quillby');
     expect(result.interviewDetected).toBe(true);
     expect(result.interviewDatetime).toMatch(/^2026-07-05/);
   });

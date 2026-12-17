@@ -13,13 +13,13 @@ describe('emailAutomationMessages helpers', () => {
     expect(isUnknownRole('Unknown role')).toBe(true);
     expect(isUnknownRole('Engineer')).toBe(false);
     expect(isLikelyDomainCompany('terapak.com')).toBe(true);
-    expect(isLikelyDomainCompany('PwC')).toBe(false);
+    expect(isLikelyDomainCompany('TnG')).toBe(false);
   });
 
   it('requires identified company and role for auto application creation', () => {
     expect(
       hasIdentifiedCompanyAndRole({
-        companyName: 'PwC',
+        companyName: 'TnG',
         positionTitle: 'Engineer',
       }),
     ).toBe(true);
@@ -45,9 +45,9 @@ describe('emailAutomationMessages helpers', () => {
     expect(
       resolveContactCompany({
         contactCompany: 'terapak.com',
-        applicationCompany: 'PwC',
+        applicationCompany: 'TnG',
       }),
-    ).toBe('PwC');
+    ).toBe('TnG');
     expect(
       contactApplicationLabel({
         applicationId: null,
@@ -61,10 +61,10 @@ describe('emailAutomationMessages helpers', () => {
     expect(
       contactApplicationLabel({
         applicationId: 'app-1',
-        company: 'PwC',
+        company: 'TnG',
         roleTitle: 'Unknown role',
       }),
-    ).toBe('PwC — Role not identified');
+    ).toBe('TnG — Role not identified');
     expect(
       contactApplicationLabel({
         applicationId: 'app-1',

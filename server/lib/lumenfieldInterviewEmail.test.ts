@@ -24,38 +24,38 @@ jest.mock('./emailClassificationEngine.js', () => {
   };
 });
 
-const PATHSTREAM_FORWARDED_BODY = `---------- Forwarded message ---------
-From: John Hardin <jhardin@pathstream.com>
+const LUMENFIELD_FORWARDED_BODY = `---------- Forwarded message ---------
+From: John Quillby <jquillby@lumenfield.example>
 Date: Mon, Jul 1, 2026 at 2:00 PM
-Subject: Pathstream | Interview Confirmation for Engineering Manager
+Subject: Lumenfield | Interview Confirmation for Engineering Manager
 To: seeker@example.com
 
 Hi,
 
-Your interview with Pathstream for the Engineering Manager position is confirmed for July 5, 2026 at 2:00 PM PT.
+Your interview with Lumenfield for the Engineering Manager position is confirmed for July 5, 2026 at 2:00 PM PT.
 
 Thanks,
 John`;
 
-describe('Pathstream interview confirmation email', () => {
+describe('Lumenfield interview confirmation email', () => {
   it('classifies, matches, automates, and records activity for forwarded confirmation', async () => {
     const db = createTestDb();
     const userId = seedTestUser(db, { email: 'seeker@example.com' });
     const appId = seedApplication(db, userId, {
-      id: 'app-pathstream-em',
-      company: 'Pathstream',
+      id: 'app-lumenfield-em',
+      company: 'Lumenfield',
       roleTitle: 'Engineering Manager',
       status: 'recruiter_screen',
       dateApplied: '2026-06-15',
     });
 
     const emailId = seedInboundEmail(db, {
-      id: 'email-pathstream-interview',
+      id: 'email-lumenfield-interview',
       toEmail: 'seeker@example.com',
       fromEmail: 'jordan@seeker.example',
-      subject: 'Fwd: Pathstream | Interview Confirmation for Engineering Manager',
+      subject: 'Fwd: Lumenfield | Interview Confirmation for Engineering Manager',
       payload: JSON.stringify({
-        TextBody: PATHSTREAM_FORWARDED_BODY,
+        TextBody: LUMENFIELD_FORWARDED_BODY,
       }),
       receivedAt: '2026-07-01T12:00:00.000Z',
     });
@@ -72,18 +72,18 @@ describe('Pathstream interview confirmation email', () => {
       .all()[0];
 
     expect(row.isForwarded).toBe(true);
-    expect(row.originalSenderEmail).toBe('jhardin@pathstream.com');
-    expect(row.originalSenderName).toBe('John Hardin');
+    expect(row.originalSenderEmail).toBe('jquillby@lumenfield.example');
+    expect(row.originalSenderName).toBe('John Quillby');
     expect(row.originalSubject).toBe(
-      'Pathstream | Interview Confirmation for Engineering Manager',
+      'Lumenfield | Interview Confirmation for Engineering Manager',
     );
-    expect(row.originalCompany).toBe('Pathstream');
+    expect(row.originalCompany).toBe('Lumenfield');
     expect(row.classification).toBe('Scheduling');
     expect(row.classificationConfidence).toBeGreaterThanOrEqual(75);
     expect(row.classification).not.toBe('Other');
-    expect(row.companyName).toBe('Pathstream');
+    expect(row.companyName).toBe('Lumenfield');
     expect(row.positionTitle).toBe('Engineering Manager');
-    expect(row.recruiterName).toBe('John Hardin');
+    expect(row.recruiterName).toBe('John Quillby');
     expect(row.interviewDetected).toBe(true);
     expect(row.interviewDatetime).toMatch(/^2026-07-05/);
 
@@ -97,10 +97,10 @@ describe('Pathstream interview confirmation email', () => {
 
     const appContacts = db.select().from(contacts).all();
     expect(appContacts).toHaveLength(1);
-    expect(appContacts[0].email).toBe('jhardin@pathstream.com');
-    expect(appContacts[0].name).toBe('John Hardin');
+    expect(appContacts[0].email).toBe('jquillby@lumenfield.example');
+    expect(appContacts[0].name).toBe('John Quillby');
     expect(appContacts[0].applicationId).toBe(appId);
-    expect(appContacts[0].company).toBe('Pathstream');
+    expect(appContacts[0].company).toBe('Lumenfield');
 
     const comms = db.select().from(communications).all();
     expect(comms).toHaveLength(1);
@@ -112,7 +112,7 @@ describe('Pathstream interview confirmation email', () => {
     expect(interviewRows).toHaveLength(1);
     expect(interviewRows[0].applicationId).toBe(appId);
     expect(interviewRows[0].scheduledAt).toMatch(/^2026-07-05/);
-    expect(interviewRows[0].location).toContain('John Hardin');
+    expect(interviewRows[0].location).toContain('John Quillby');
 
     expect(appContacts[0].nextAction).toBe('Prepare for your upcoming interview');
     expect(appContacts[0].nextAction).not.toMatch(/Jon responded/i);
@@ -126,11 +126,11 @@ describe('Pathstream interview confirmation email', () => {
     expect(processAudit).toBeTruthy();
     const auditDetails = JSON.parse(processAudit!.detailsJson) as Record<string, unknown>;
     expect(auditDetails.classification).toBe('Scheduling');
-    expect(auditDetails.matchedApplication).toBe('Pathstream / Engineering Manager');
+    expect(auditDetails.matchedApplication).toBe('Lumenfield / Engineering Manager');
     expect(String(auditDetails.interviewDatetime)).toMatch(/^2026-07-05/);
     expect(auditDetails.actionMessages).toEqual(
       expect.arrayContaining([
-        expect.stringContaining('Pathstream / Engineering Manager'),
+        expect.stringContaining('Lumenfield / Engineering Manager'),
       ]),
     );
   });

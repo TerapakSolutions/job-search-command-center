@@ -6,12 +6,12 @@ const saved = { ...process.env };
 const input: ReplyDraftInput = {
   userName: 'Jordan Avery',
   classification: 'Interview Request',
-  recruiterName: 'Nick Gasparro',
-  recipientName: 'Nick Gasparro',
+  recruiterName: 'Nick Tamberlin',
+  recipientName: 'Nick Tamberlin',
   recipientEmail: 'nick@example.com',
-  companyName: 'Afresh',
+  companyName: 'Verdella',
   positionTitle: 'Engineering Manager',
-  subject: 'Afresh Interview Request',
+  subject: 'Verdella Interview Request',
   textBody: 'Hi Jordan, would you be open to an interview next week?',
   lastMessageFromUser: false,
 };
@@ -113,7 +113,7 @@ describe('buildReplyDraftPrompt', () => {
   it('tells the AI when the user wrote last, so it writes a follow-up', () => {
     const prompt = JSON.parse(buildReplyDraftPrompt({ ...input, lastMessageFromUser: true }));
     expect(prompt.lastMessageFromUser).toBe(true);
-    expect(prompt.replyTo).toEqual({ name: 'Nick Gasparro', email: 'nick@example.com' });
+    expect(prompt.replyTo).toEqual({ name: 'Nick Tamberlin', email: 'nick@example.com' });
   });
 
   it('truncates a long thread', () => {
@@ -135,7 +135,7 @@ describe('buildReplyDraftPrompt application context', () => {
         emailDate: '2026-11-10',
         application: {
           stage: 'Recruiter Screen',
-          agency: 'Code Talent',
+          agency: 'Quarry Talent',
           submittedDate: '2026-11-16',
           dateApplied: null,
           interviews: [{ date: '2026-11-13', type: 'video', past: true }],

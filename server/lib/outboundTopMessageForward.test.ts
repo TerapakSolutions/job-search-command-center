@@ -30,14 +30,14 @@ describe.each([
 
   it('takes the counterparty from the nearest quoted message by someone else', () => {
     const meta = parseForwardedEmail(FWD_SUBJECT, FORWARDER, body);
-    expect(meta.originalSenderEmail).toBe('ravi.kumar@acmestaffing.example');
-    expect(meta.originalSenderName).toBe('Ravi Kumar');
+    expect(meta.originalSenderEmail).toBe('ravi.kestwal@acmestaffing.example');
+    expect(meta.originalSenderName).toBe('Ravi Kestwal');
   });
 
   it('keeps the top message subject and recipient', () => {
     const meta = parseForwardedEmail(FWD_SUBJECT, FORWARDER, body);
     expect(meta.originalSubject).toMatch(/^RE: Solution Architect/);
-    expect(meta.originalRecipient).toBe('ravi.kumar@acmestaffing.example');
+    expect(meta.originalRecipient).toBe('ravi.kestwal@acmestaffing.example');
   });
 
   it('gives the classifier only the top message, written by the forwarder', () => {
@@ -50,7 +50,7 @@ describe.each([
     expect(input.textBody).toMatch(/^Hi Ravi,\s+Thanks for confirming\. I'm open to moving forward/);
     expect(input.textBody).not.toContain("I'm going to pass on this one");
     expect(input.textBody).not.toContain('Please do share your updated cv');
-    expect(input.textBody).not.toContain('From: Ravi Kumar');
+    expect(input.textBody).not.toContain('From: Ravi Kestwal');
   });
 
   it('does not classify the forwarder\'s acceptance as a Rejection (rules path, no LLM)', () => {
@@ -71,7 +71,7 @@ describe.each([
 describe('controls: forwards whose top message is not outbound', () => {
   it('a recruiter message forwarded with Cc headers keeps its full body and is not outbound', () => {
     const body = `________________________________
-From: Ravi Kumar <Ravi.Kumar@acmestaffing.example>
+From: Ravi Kestwal <Ravi.Kestwal@acmestaffing.example>
 Sent: Tuesday, 10 November 2026 05:49:19
 To: Jordan Avery <jordan@seeker.example>
 Cc: Cc One <cc.one@acmestaffing.example>
@@ -83,13 +83,13 @@ Please do share your updated cv as per JD asap
 
 From: Jordan Avery <jordan@seeker.example>
 Sent: Tuesday, November 10, 2026 12:29 AM
-To: Ravi Kumar <Ravi.Kumar@acmestaffing.example>
+To: Ravi Kestwal <Ravi.Kestwal@acmestaffing.example>
 Subject: RE: Solution Architect
 
 Hi Ravi, what is the maximum approved budget?`;
     const meta = parseForwardedEmail('FW: RE: Solution Architect', FORWARDER, body);
     expect(meta.topMessageFromForwarder).toBe(false);
-    expect(meta.originalSenderEmail).toBe('ravi.kumar@acmestaffing.example');
+    expect(meta.originalSenderEmail).toBe('ravi.kestwal@acmestaffing.example');
     // Unchanged behaviour: a non-outbound forward still carries the quoted history.
     expect(meta.originalBody).toContain('what is the maximum approved budget');
   });
@@ -103,16 +103,16 @@ Cc: someone@example.com
 Subject: Fw: Job Application Acknowledgement - Director, Generative AI
 
 ________________________________
-From: Njoyn Helpdesk <helpdesk@njoyn.com> on behalf of CGI <help.candidate@njoyn.com>
+From: Njoyn Helpdesk <helpdesk@njoyn.com> on behalf of QXT <help.candidate@njoyn.com>
 Sent: Monday, July 6, 2026 12:21 PM
 To: Jordan Avery <jordan@seeker.example>
 Subject: Job Application Acknowledgement - Director, Generative AI
 
 Dear Jordan Avery
-Thank you for your interest in a career with CGI.`;
+Thank you for your interest in a career with QXT.`;
     const meta = parseForwardedEmail('Fw: Job Application Acknowledgement', FORWARDER, body);
     expect(meta.topMessageFromForwarder).toBe(false);
     expect(meta.originalSenderEmail).toBe('help.candidate@njoyn.com');
-    expect(meta.originalCompany).toBe('CGI');
+    expect(meta.originalCompany).toBe('QXT');
   });
 });

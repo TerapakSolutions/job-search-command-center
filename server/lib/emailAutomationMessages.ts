@@ -27,7 +27,7 @@ const APPLICATION_CONFIRMATION_PHRASES = [
   'ashby application',
   'thank you for applying',
   // ATS acknowledgements that avoid the usual "applying" phrasing
-  // (e.g. CGI/Njoyn: "Job Application Acknowledgement" +
+  // (e.g. QXT/Njoyn: "Job Application Acknowledgement" +
   // "confirm the receipt of your resume").
   'application acknowledgement',
   'application acknowledgment',

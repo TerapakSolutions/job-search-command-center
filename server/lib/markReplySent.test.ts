@@ -24,7 +24,7 @@ function seedContact(
       id,
       userId,
       applicationId,
-      name: 'Nick Gasparro',
+      name: 'Nick Tamberlin',
       email,
       lastContactDate: '2026-11-10',
       createdAt: '2026-11-10T00:00:00.000Z',
@@ -52,14 +52,14 @@ function setup() {
   const appId = seedApplication(db, userId, { status: 'recruiter_screen' });
   const emailId = seedInboundEmail(db, { toEmail: USER_EMAIL });
   expect(setEmailApplicationLink(db, userId, emailId, appId)).toBe(true);
-  const contactId = seedContact(db, userId, appId, 'Nick.Gasparro@Afresh.example');
+  const contactId = seedContact(db, userId, appId, 'Nick.Tamberlin@Verdella.example');
   const draftId = seedDraft(db, userId, emailId);
   return { db, userId, appId, emailId, contactId, draftId };
 }
 
-const input = (draftAuditLogId: string, to: string | null = 'Nick Gasparro <nick.gasparro@afresh.example>') => ({
+const input = (draftAuditLogId: string, to: string | null = 'Nick Tamberlin <nick.tamberlin@verdella.example>') => ({
   draftAuditLogId,
-  subject: 'Re: Afresh Interview Request',
+  subject: 'Re: Verdella Interview Request',
   body: 'Hi Nick, checking in on next steps.\n\nJordan',
   to,
 });
@@ -79,7 +79,7 @@ describe('markReplySent', () => {
       contactId,
       channel: 'email',
       direction: 'outbound',
-      subject: 'Re: Afresh Interview Request',
+      subject: 'Re: Verdella Interview Request',
       body: 'Hi Nick, checking in on next steps.\n\nJordan',
       occurredAt: NOW.toISOString(),
     });

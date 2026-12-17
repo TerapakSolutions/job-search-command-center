@@ -26,45 +26,45 @@ jest.mock('./emailClassificationEngine.js', () => {
 // Date/Time: line. This is the exact content that previously classified
 // correctly but produced NO interview record because the datetime never parsed.
 const REAL_OUTLOOK_TEXTBODY = `________________________________
-From: Jon Hardin <jhardin@pathstream.com>
+From: Jon Quillby <jquillby@lumenfield.example>
 Sent: Thursday, July 2, 2026 8:49 AM
 To: Jordan Avery <jordan@seeker.example>
-Subject: Pathstream | Interview Confirmation for Engineering Manager
+Subject: Lumenfield | Interview Confirmation for Engineering Manager
 
 
 Hi Jordan,
 
-Thank you for sharing your availability for the Engineering Manager position at Pathstream. Your interview is now confirmed for Tuesday July 7, 6:00pm EST - 3:00pm PST with James Peel SVP of Engineering
+Thank you for sharing your availability for the Engineering Manager position at Lumenfield. Your interview is now confirmed for Tuesday July 7, 6:00pm EST - 3:00pm PST with Theo Marsh SVP of Engineering
 
 This chat will be a great opportunity for us to discuss your background and skills and how they align with what we are looking for in this role. .
 
 Please use the Zoom link below to join the meeting:
 
 Date/Time: Jul 7, 2026 6:00pm-7:00pm (GMT-04:00) Eastern Time (US & Canada)
-Interviewers: James Peel
+Interviewers: Theo Marsh
 
-Zoom: https://us06web.zoom.us/j/81000015841?pwd=ZHTOZYzASW9jWsXoxzQruDs4AQbZxC.1
+Zoom: https://us06web.zoom.us/j/00000000000?pwd=EXAMPLE
 
 Cheers,
 Jon
 --`;
 
-describe('Pathstream Outlook interview confirmation (real email, datetime fix)', () => {
+describe('Lumenfield Outlook interview confirmation (captured from real mail, names replaced; datetime fix)', () => {
   it('extracts the interview datetime and creates the interview record end-to-end', async () => {
     const db = createTestDb();
     const userId = seedTestUser(db, { email: 'jordan@seeker.example' });
     const appId = seedApplication(db, userId, {
-      id: 'app-pathstream-em',
-      company: 'Pathstream',
+      id: 'app-lumenfield-em',
+      company: 'Lumenfield',
       roleTitle: 'Engineering Manager',
       status: 'recruiter_screen',
     });
 
     const emailId = seedInboundEmail(db, {
-      id: 'email-pathstream-outlook',
+      id: 'email-lumenfield-outlook',
       toEmail: 'jordan@seeker.example',
       fromEmail: 'jordan@seeker.example',
-      subject: 'Fw: Pathstream | Interview Confirmation for Engineering Manager',
+      subject: 'Fw: Lumenfield | Interview Confirmation for Engineering Manager',
       payload: JSON.stringify({ TextBody: REAL_OUTLOOK_TEXTBODY }),
       receivedAt: '2026-07-02T15:52:16.000Z',
     });
@@ -75,7 +75,7 @@ describe('Pathstream Outlook interview confirmation (real email, datetime fix)',
     const row = db.select().from(inboundEmails).where(eq(inboundEmails.id, emailId)).all()[0];
     // Forward-parsing + classification were already correct; the fix is the datetime.
     expect(row.classification).toBe('Scheduling');
-    expect(row.companyName).toBe('Pathstream');
+    expect(row.companyName).toBe('Lumenfield');
     expect(row.positionTitle).toBe('Engineering Manager');
     expect(row.interviewDetected).toBe(true);
     expect(row.interviewDatetime).toMatch(/^2026-07-07/); // was empty before the fix

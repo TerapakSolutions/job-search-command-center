@@ -17,7 +17,7 @@ const outreach: EmailClassificationResult = {
   classificationConfidence: 90,
   companyName: 'Acme Corp',
   positionTitle: 'Platform Lead',
-  recruiterName: 'Ravi Kumar',
+  recruiterName: 'Ravi Kestwal',
   requiresResponse: false,
   suggestedAction: 'Review opportunity',
   actionDueAt: null,
@@ -40,7 +40,7 @@ describe('timeline wording when an approval is queued (#89)', () => {
     const userId = seedTestUser(db, { email: 'seeker@example.com' });
     const id = seedInboundEmail(db, {
       id: 'email-outreach',
-      fromEmail: 'ravi.kumar@acmestaffing.example',
+      fromEmail: 'ravi.kestwal@acmestaffing.example',
       toEmail: 'seeker@example.com',
       subject: 'Platform Lead at Acme Corp',
       payload: JSON.stringify({ TextBody: 'Hi, I have a Platform Lead role at Acme Corp.' }),
@@ -61,7 +61,7 @@ describe('timeline wording when an approval is queued (#89)', () => {
     const userId = seedTestUser(db, { email: 'seeker@example.com' });
     const id = seedInboundEmail(db, {
       id: 'email-outreach-2',
-      fromEmail: 'ravi.kumar@acmestaffing.example',
+      fromEmail: 'ravi.kestwal@acmestaffing.example',
       toEmail: 'seeker@example.com',
       subject: 'Platform Lead at Acme Corp',
       payload: JSON.stringify({ TextBody: 'Hi, I have a Platform Lead role at Acme Corp. Can you reply?' }),

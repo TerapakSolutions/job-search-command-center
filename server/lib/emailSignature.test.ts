@@ -39,7 +39,7 @@ describe('parseSenderSignature', () => {
     (footer) => {
       const body = ['Sounds good.', '', 'Thanks,', 'Ravi', '', footer].join('\n');
       expect(
-        parseSenderSignature(body, { email: 'ravi@acme.example', name: 'Ravi Kumar', wholeBody: true }).title,
+        parseSenderSignature(body, { email: 'ravi@acme.example', name: 'Ravi Kestwal', wholeBody: true }).title,
       ).toBeNull();
     },
   );
@@ -51,15 +51,15 @@ describe('parseSenderSignature', () => {
       'Are you open to a Platform Lead role?',
       '',
       'Thanks,',
-      'Ravi Kumar',
+      'Ravi Kestwal',
       'Senior Technical Recruiter',
       'Mobile: (555) 010-0123',
-      'https://www.linkedin.com/in/ravi-kumar-example/',
+      'https://www.linkedin.com/in/ravi-kestwal-example/',
     ].join('\n');
-    expect(parseSenderSignature(body, { email: 'ravi@acme.example', name: 'Ravi Kumar', wholeBody: true })).toEqual({
+    expect(parseSenderSignature(body, { email: 'ravi@acme.example', name: 'Ravi Kestwal', wholeBody: true })).toEqual({
       title: 'Senior Technical Recruiter',
       phone: '(555) 010-0123',
-      linkedIn: 'https://www.linkedin.com/in/ravi-kumar-example',
+      linkedIn: 'https://www.linkedin.com/in/ravi-kestwal-example',
     });
   });
 });

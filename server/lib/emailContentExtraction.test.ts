@@ -17,26 +17,26 @@ import {
 describe('emailContentExtraction', () => {
   it('detects ATS platforms and senders', () => {
     expect(isAtsPlatformCompany('Workday')).toBe(true);
-    expect(isAtsPlatformCompany('Pathstream')).toBe(false);
+    expect(isAtsPlatformCompany('Lumenfield')).toBe(false);
     expect(isAtsSenderEmail('noreply@myworkday.com')).toBe(true);
-    expect(isAtsSenderEmail('jhardin@pathstream.com')).toBe(false);
+    expect(isAtsSenderEmail('jquillby@lumenfield.example')).toBe(false);
   });
 
-  it('extracts Pathstream employer and role from interview confirmation subject', () => {
-    const subject = 'Pathstream | Interview Confirmation for Engineering Manager';
-    expect(extractEmployerFromSubject(subject)).toBe('Pathstream');
+  it('extracts Lumenfield employer and role from interview confirmation subject', () => {
+    const subject = 'Lumenfield | Interview Confirmation for Engineering Manager';
+    expect(extractEmployerFromSubject(subject)).toBe('Lumenfield');
     expect(extractRoleFromInterviewSubject(subject)).toBe('Engineering Manager');
     expect(isInterviewConfirmationText(subject)).toBe(true);
   });
 
   it('extracts employer from "applying to {Company}" application-confirmation subjects', () => {
-    expect(extractEmployerFromSubject('Thank you for applying to Valon')).toBe('Valon');
+    expect(extractEmployerFromSubject('Thank you for applying to Torvane')).toBe('Torvane');
     expect(
       extractEmployerFromSubject('Thanks for applying to Acme Corp - Software Engineer'),
     ).toBe('Acme Corp');
     expect(
-      extractEmployerFromSubject('Your application to Stripe for the Backend Engineer role'),
-    ).toBe('Stripe');
+      extractEmployerFromSubject('Your application to Quillfern for the Backend Engineer role'),
+    ).toBe('Quillfern');
     // "for" introduces a role, not a company — must not capture it
     expect(extractEmployerFromSubject('Your application has been received')).toBeNull();
     // ATS platform name is not a real employer
@@ -72,35 +72,35 @@ describe('emailContentExtraction', () => {
     ).toBe('Acme Corp');
   });
 
-  it('resolves Valon over the ATS sender for an application confirmation', () => {
+  it('resolves Torvane over the ATS sender for an application confirmation', () => {
     expect(
       resolveEmployerCompany({
         companyName: null,
         originalCompany: null,
-        subject: 'Thank you for applying to Valon',
+        subject: 'Thank you for applying to Torvane',
         senderEmail: 'no-reply@ashbyhq.com',
       }),
-    ).toBe('Valon');
+    ).toBe('Torvane');
   });
 
   it('extracts the tenant employer from Workday ATS senders', () => {
-    expect(extractEmployerFromAtsSender('chamberlain@myworkday.com')).toBe('Chamberlain');
+    expect(extractEmployerFromAtsSender('quillmoor@myworkday.com')).toBe('Quillmoor');
     expect(extractEmployerFromAtsSender('acme@workday.com')).toBe('Acme');
     // generic local-parts are not an employer
     expect(extractEmployerFromAtsSender('noreply@myworkday.com')).toBeNull();
     // non-Workday senders are unaffected
-    expect(extractEmployerFromAtsSender('recruiter@pathstream.com')).toBeNull();
+    expect(extractEmployerFromAtsSender('recruiter@lumenfield.example')).toBeNull();
   });
 
-  it('resolves Chamberlain from a Workday sender when the subject has no company', () => {
+  it('resolves Quillmoor from a Workday sender when the subject has no company', () => {
     expect(
       resolveEmployerCompany({
         companyName: 'Workday',
         originalCompany: null,
         subject: 'Thank You for Your Application!',
-        senderEmail: 'chamberlain@myworkday.com',
+        senderEmail: 'quillmoor@myworkday.com',
       }),
-    ).toBe('Chamberlain');
+    ).toBe('Quillmoor');
   });
 
   it('resolves employer from subject before ATS platform names', () => {
@@ -108,20 +108,20 @@ describe('emailContentExtraction', () => {
       resolveEmployerCompany({
         companyName: 'Workday',
         originalCompany: 'Workday',
-        subject: 'Pathstream | Interview Confirmation for Engineering Manager',
+        subject: 'Lumenfield | Interview Confirmation for Engineering Manager',
         senderEmail: 'noreply@myworkday.com',
       }),
-    ).toBe('Pathstream');
+    ).toBe('Lumenfield');
   });
 
   it('falls back to recruiter sender domain when subject lacks employer', () => {
-    expect(inferEmployerFromSenderEmail('jhardin@pathstream.com')).toBe('Pathstream');
+    expect(inferEmployerFromSenderEmail('jquillby@lumenfield.example')).toBe('Lumenfield');
     expect(
       resolveEmployerCompany({
         companyName: 'Workday',
-        senderEmail: 'jhardin@pathstream.com',
+        senderEmail: 'jquillby@lumenfield.example',
       }),
-    ).toBe('Pathstream');
+    ).toBe('Lumenfield');
   });
 
   it('extracts interview datetime from confirmation body', () => {
@@ -131,22 +131,22 @@ describe('emailContentExtraction', () => {
     expect(datetime).toMatch(/^2026-07-05/);
   });
 
-  // Real Pathstream Outlook confirmation body (forward-stripped, as the parser
+  // Outlook confirmation body captured from real mail, names replaced (forward-stripped, as the parser
   // receives it). Contains both the inline weekday-prefixed phrasing and the
-  // labeled Date/Time: line. Captured verbatim from the production email row.
-  const REAL_PATHSTREAM_BODY = [
+  // labeled Date/Time: line. Shape kept verbatim from the production email row.
+  const REAL_LUMENFIELD_BODY = [
     'Hi Jordan,',
     '',
-    'Thank you for sharing your availability for the Engineering Manager position at Pathstream. Your interview is now confirmed for Tuesday July 7, 6:00pm EST - 3:00pm PST with James Peel SVP of Engineering',
+    'Thank you for sharing your availability for the Engineering Manager position at Lumenfield. Your interview is now confirmed for Tuesday July 7, 6:00pm EST - 3:00pm PST with Theo Marsh SVP of Engineering',
     '',
     'Please use the Zoom link below to join the meeting:',
     '',
     'Date/Time: Jul 7, 2026 6:00pm-7:00pm (GMT-04:00) Eastern Time (US & Canada)',
-    'Interviewers: James Peel',
+    'Interviewers: Theo Marsh',
   ].join('\n');
 
-  it('extracts datetime from the real Pathstream Outlook confirmation body', () => {
-    expect(extractInterviewDatetime(REAL_PATHSTREAM_BODY)).toMatch(/^2026-07-07/);
+  it('extracts datetime from the captured Outlook confirmation body', () => {
+    expect(extractInterviewDatetime(REAL_LUMENFIELD_BODY)).toMatch(/^2026-07-07/);
   });
 
   it('parses inline weekday-prefixed phrasing ("confirmed for Tuesday July 7, ... 6:00pm EST")', () => {
@@ -193,7 +193,7 @@ describe('emailContentExtraction', () => {
     // The real body says "6:00pm EST" inline (sloppy recruiter shorthand for
     // Eastern in July) but the Zoom Date/Time line carries the authoritative
     // GMT-04:00 offset — that one must win.
-    expect(extractInterviewDatetime(REAL_PATHSTREAM_BODY)).toBe(
+    expect(extractInterviewDatetime(REAL_LUMENFIELD_BODY)).toBe(
       '2026-07-07T22:00:00.000Z',
     );
   });
@@ -215,14 +215,14 @@ describe('emailContentExtraction', () => {
   it('extracts role from acknowledgement subjects and strips the requisition ID', () => {
     expect(
       extractRoleFromAcknowledgementSubject(
-        'Job Application Acknowledgement - Director, Generative AI & Intelligent Automation, J0526-0580',
+        'Job Application Acknowledgement - Director, Generative AI & Intelligent Automation, J0000-0000',
       ),
     ).toBe('Director, Generative AI & Intelligent Automation');
     expect(
       extractRoleFromAcknowledgementSubject('Application received - Senior Data Engineer, REQ-12345'),
     ).toBe('Senior Data Engineer');
     // no role present in the subject -> null (not a wrong guess)
-    expect(extractRoleFromAcknowledgementSubject('Thanks for applying to PrePass')).toBeNull();
+    expect(extractRoleFromAcknowledgementSubject('Thanks for applying to Roadwise')).toBeNull();
     // never eats a plain trailing word that isn't an ID
     expect(
       extractRoleFromAcknowledgementSubject('Acknowledgement - Staff Software Engineer'),
@@ -233,7 +233,7 @@ describe('emailContentExtraction', () => {
     expect(
       resolveRoleTitle({
         positionTitle: null,
-        subject: 'Job Application Acknowledgement - Director, Generative AI & Intelligent Automation, J0526-0580',
+        subject: 'Job Application Acknowledgement - Director, Generative AI & Intelligent Automation, J0000-0000',
       }),
     ).toBe('Director, Generative AI & Intelligent Automation');
   });
@@ -242,7 +242,7 @@ describe('emailContentExtraction', () => {
     expect(
       resolveRoleTitle({
         positionTitle: null,
-        subject: 'Pathstream | Interview Confirmation for Engineering Manager',
+        subject: 'Lumenfield | Interview Confirmation for Engineering Manager',
       }),
     ).toBe('Engineering Manager');
   });
@@ -340,12 +340,12 @@ describe('extractRoleFromApplicationBody', () => {
   it('leaves a requisition ID out of the title', () => {
     expect(
       extractRoleFromApplicationBody(
-        'Thank you for your interest in the Sr. Manager, Engineering (ID: 20261616) position.',
+        'Thank you for your interest in the Sr. Manager, Engineering (ID: 00000000) position.',
       ),
     ).toBeNull();
     expect(
       extractRoleFromApplicationBody(
-        'Thank you for your application for the position of Sr. Manager, Engineering (ID: 20261616).',
+        'Thank you for your application for the position of Sr. Manager, Engineering (ID: 00000000).',
       ),
     ).toBe('Sr. Manager, Engineering');
   });

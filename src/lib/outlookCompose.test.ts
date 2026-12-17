@@ -4,14 +4,14 @@ describe('outlookComposeUrl', () => {
   it('fills To, Subject and body, encoding spaces as %20', () => {
     const url = new URL(
       outlookComposeUrl({
-        to: 'nick@code-talent.example',
-        subject: 'Re: Afresh Interview Request',
+        to: 'nick@quarry-talent.example',
+        subject: 'Re: Verdella Interview Request',
         body: 'Hi Nick,\n\nThanks & regards + more\n\nJordan',
       }),
     );
     expect(url.origin + url.pathname).toBe('https://outlook.office.com/mail/deeplink/compose');
-    expect(url.searchParams.get('to')).toBe('nick@code-talent.example');
-    expect(url.searchParams.get('subject')).toBe('Re: Afresh Interview Request');
+    expect(url.searchParams.get('to')).toBe('nick@quarry-talent.example');
+    expect(url.searchParams.get('subject')).toBe('Re: Verdella Interview Request');
     expect(url.searchParams.get('body')).toBe('Hi Nick,\n\nThanks & regards + more\n\nJordan');
     expect(url.search).not.toContain('+');
   });

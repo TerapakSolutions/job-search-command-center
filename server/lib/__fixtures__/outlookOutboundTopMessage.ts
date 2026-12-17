@@ -11,7 +11,7 @@
 export const outlookOutboundTopNoNote = `________________________________
 From: Jordan Avery <jordan@seeker.example>
 Sent: Tuesday, 10 November 2026 07:03:47
-To: Ravi Kumar <Ravi.Kumar@acmestaffing.example>
+To: Ravi Kestwal <Ravi.Kestwal@acmestaffing.example>
 Cc: Cc One <cc.one@acmestaffing.example>; Cc Two <Cc.Two@acmestaffing.example>
 Subject: RE: Solution Architect !! Location: Example City !!
 
@@ -31,7 +31,7 @@ https://www.seeker.example
 
 \u200B[docx-icon]Resume.docx<https://example.sharepoint.com/redacted>\u200B
 ________________________________
-From: Ravi Kumar <Ravi.Kumar@acmestaffing.example>
+From: Ravi Kestwal <Ravi.Kestwal@acmestaffing.example>
 Sent: Tuesday, 10 November 2026 05:49:19
 To: Jordan Avery <jordan@seeker.example>
 Cc: Cc One <cc.one@acmestaffing.example>; Cc Two <Cc.Two@acmestaffing.example>
@@ -54,7 +54,7 @@ Please do share your updated cv as per JD asap
 
 From: Jordan Avery <jordan@seeker.example>
 Sent: Tuesday, November 10, 2026 12:29 AM
-To: Ravi Kumar <Ravi.Kumar@acmestaffing.example>
+To: Ravi Kestwal <Ravi.Kestwal@acmestaffing.example>
 Subject: RE: Solution Architect !! Location: Example City !!
 
 
@@ -63,7 +63,7 @@ Hi Ravi, [rate question redacted] Please also clarify the "NA" response regardin
 
 ________________________________
 
-From: Ravi Kumar <Ravi.Kumar@acmestaffing.example<mailto:Ravi.Kumar@acmestaffing.example>>
+From: Ravi Kestwal <Ravi.Kestwal@acmestaffing.example<mailto:Ravi.Kestwal@acmestaffing.example>>
 Sent: Monday, 09 November 2026 17:11:32
 To: Jordan Avery <jordan@seeker.example<mailto:jordan@seeker.example>>
 Cc: Cc One <cc.one@acmestaffing.example<mailto:cc.one@acmestaffing.example>>; Cc Two <Cc.Two@acmestaffing.example<mailto:Cc.Two@acmestaffing.example>>
@@ -81,7 +81,7 @@ Could you please confirm your expectation ?
 
 From: Jordan Avery <jordan@seeker.example<mailto:jordan@seeker.example>>
 Sent: Monday, November 9, 2026 9:43 PM
-To: Ravi Kumar <Ravi.Kumar@acmestaffing.example<mailto:Ravi.Kumar@acmestaffing.example>>
+To: Ravi Kestwal <Ravi.Kestwal@acmestaffing.example<mailto:Ravi.Kestwal@acmestaffing.example>>
 Cc: Cc One <cc.one@acmestaffing.example<mailto:cc.one@acmestaffing.example>>; Cc Two <Cc.Two@acmestaffing.example<mailto:Cc.Two@acmestaffing.example>>
 Subject: RE: Solution Architect !! Location: Example City !!
 
@@ -113,7 +113,7 @@ seeker.example<https://www.seeker.example>
 ________________________________
 From: Jordan Avery <jordan@seeker.example>
 Sent: Tuesday, November 10, 2026 7:03 AM
-To: Ravi Kumar <Ravi.Kumar@acmestaffing.example>
+To: Ravi Kestwal <Ravi.Kestwal@acmestaffing.example>
 Cc: Cc One <cc.one@acmestaffing.example>; Cc Two <Cc.Two@acmestaffing.example>
 Subject: RE: Solution Architect !! Location: Example City !!
 
@@ -133,7 +133,7 @@ https://www.seeker.example
 
 \u200B\u200B[docx-icon]Resume.docx<https://example.sharepoint.com/redacted>\u200B\u200B
 ________________________________
-From: Ravi Kumar <Ravi.Kumar@acmestaffing.example>
+From: Ravi Kestwal <Ravi.Kestwal@acmestaffing.example>
 Sent: Tuesday, 10 November 2026 05:49:19
 To: Jordan Avery <jordan@seeker.example>
 Cc: Cc One <cc.one@acmestaffing.example>; Cc Two <Cc.Two@acmestaffing.example>
@@ -156,7 +156,7 @@ Please do share your updated cv as per JD asap
 
 From: Jordan Avery <jordan@seeker.example>
 Sent: Tuesday, November 10, 2026 12:29 AM
-To: Ravi Kumar <Ravi.Kumar@acmestaffing.example>
+To: Ravi Kestwal <Ravi.Kestwal@acmestaffing.example>
 Subject: RE: Solution Architect !! Location: Example City !!
 
 
@@ -165,7 +165,7 @@ Hi Ravi, [rate question redacted] Please also clarify the "NA" response regardin
 
 ________________________________
 
-From: Ravi Kumar <Ravi.Kumar@acmestaffing.example<mailto:Ravi.Kumar@acmestaffing.example>>
+From: Ravi Kestwal <Ravi.Kestwal@acmestaffing.example<mailto:Ravi.Kestwal@acmestaffing.example>>
 Sent: Monday, 09 November 2026 17:11:32
 To: Jordan Avery <jordan@seeker.example<mailto:jordan@seeker.example>>
 Cc: Cc One <cc.one@acmestaffing.example<mailto:cc.one@acmestaffing.example>>; Cc Two <Cc.Two@acmestaffing.example<mailto:Cc.Two@acmestaffing.example>>
@@ -183,7 +183,7 @@ Could you please confirm your expectation ?
 
 From: Jordan Avery <jordan@seeker.example<mailto:jordan@seeker.example>>
 Sent: Monday, November 9, 2026 9:43 PM
-To: Ravi Kumar <Ravi.Kumar@acmestaffing.example<mailto:Ravi.Kumar@acmestaffing.example>>
+To: Ravi Kestwal <Ravi.Kestwal@acmestaffing.example<mailto:Ravi.Kestwal@acmestaffing.example>>
 Cc: Cc One <cc.one@acmestaffing.example<mailto:cc.one@acmestaffing.example>>; Cc Two <Cc.Two@acmestaffing.example<mailto:Cc.Two@acmestaffing.example>>
 Subject: RE: Solution Architect !! Location: Example City !!
 

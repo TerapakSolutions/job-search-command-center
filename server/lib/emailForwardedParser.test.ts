@@ -17,7 +17,7 @@ Date: Mon, Jul 1, 2026 at 9:00 AM
 Subject: Thank You for Your Application!
 To: jordan@seeker.example
 
-Thank you for your application to Software Engineer at PwC.`;
+Thank you for your application to Software Engineer at TnG.`;
 
     const result = parseForwardedEmail(
       'Fwd: Thank You for Your Application!',
@@ -33,7 +33,7 @@ Thank you for your application to Software Engineer at PwC.`;
   });
 
   it('extracts Outlook-style forwarded headers', () => {
-    const textBody = `From: TELUS Careers <careers@telus.com>
+    const textBody = `From: NORTHWIRE Careers <careers@northwire.example>
 Sent: Monday, July 1, 2026 10:15 AM
 To: jordan@seeker.example
 Subject: Application received
@@ -47,32 +47,32 @@ We received your application.`;
     );
 
     expect(result.isForwarded).toBe(true);
-    expect(result.originalSenderEmail).toBe('careers@telus.com');
+    expect(result.originalSenderEmail).toBe('careers@northwire.example');
     expect(result.originalSubject).toBe('Application received');
   });
 
-  it('extracts Pathstream interview confirmation from forwarded block', () => {
+  it('extracts Lumenfield interview confirmation from forwarded block', () => {
     const textBody = `---------- Forwarded message ---------
-From: John Hardin <jhardin@pathstream.com>
+From: John Quillby <jquillby@lumenfield.example>
 Date: Mon, Jul 1, 2026 at 2:00 PM
-Subject: Pathstream | Interview Confirmation for Engineering Manager
+Subject: Lumenfield | Interview Confirmation for Engineering Manager
 To: seeker@example.com
 
-Your interview with Pathstream for the Engineering Manager position is confirmed for July 5, 2026 at 2:00 PM PT.`;
+Your interview with Lumenfield for the Engineering Manager position is confirmed for July 5, 2026 at 2:00 PM PT.`;
 
     const result = parseForwardedEmail(
-      'Fwd: Pathstream | Interview Confirmation for Engineering Manager',
+      'Fwd: Lumenfield | Interview Confirmation for Engineering Manager',
       'jordan@seeker.example',
       textBody,
     );
 
     expect(result.isForwarded).toBe(true);
-    expect(result.originalSenderEmail).toBe('jhardin@pathstream.com');
-    expect(result.originalSenderName).toBe('John Hardin');
+    expect(result.originalSenderEmail).toBe('jquillby@lumenfield.example');
+    expect(result.originalSenderName).toBe('John Quillby');
     expect(result.originalSubject).toBe(
-      'Pathstream | Interview Confirmation for Engineering Manager',
+      'Lumenfield | Interview Confirmation for Engineering Manager',
     );
-    expect(result.originalCompany).toBe('Pathstream');
+    expect(result.originalCompany).toBe('Lumenfield');
     expect(result.originalBody).toContain('confirmed for July 5, 2026');
   });
 });
@@ -80,7 +80,7 @@ Your interview with Pathstream for the Engineering Manager position is confirmed
 describe('classificationInputFromEmail', () => {
   it('uses original body and sender for forwarded application confirmations', () => {
     const textBody = `---------- Forwarded message ---------
-From: Omada Health <no-reply@omadahealth.com>
+From: Solace Health <no-reply@solacehealth.example>
 Date: Tue, Jul 1, 2026 at 8:00 AM
 Subject: Confirming your application
 To: jordan@seeker.example
@@ -93,7 +93,7 @@ Confirming your application for Product Manager.`;
       textBody,
     });
 
-    expect(input.fromEmail).toBe('no-reply@omadahealth.com');
+    expect(input.fromEmail).toBe('no-reply@solacehealth.example');
     expect(input.subject).toBe('Confirming your application');
     expect(input.textBody).toContain('Confirming your application');
   });
@@ -104,7 +104,7 @@ describe('classifyInboundEmailWithRules forwarded confirmations', () => {
     const result = classifyInboundEmailWithRules({
       subject: 'Thank You for Your Application!',
       fromEmail: 'noreply@myworkday.com',
-      textBody: 'Thank you for your application to the role at PwC.',
+      textBody: 'Thank you for your application to the role at TnG.',
     });
 
     expect(result.classification).toBe('Application Confirmation');
@@ -134,7 +134,7 @@ Greenhouse application received for Staff Engineer.`;
     expect(result.classification).toBe('Application Confirmation');
   });
 
-  it('unwraps a double-forwarded CGI/Njoyn acknowledgement to sender, company, and class', () => {
+  it('unwraps a double-forwarded QXT/Njoyn acknowledgement to sender, company, and class', () => {
     const textBody = `________________________________
 From: Jordan Avery <jordan@seeker.example>
 Sent: Monday, July 6, 2026 12:22 PM
@@ -142,13 +142,13 @@ To: jobinfo@jobs.terapak.com
 Subject: Fw: Job Application Acknowledgement - Director, Generative AI
 
 ________________________________
-From: Njoyn Helpdesk <helpdesk@njoyn.com> on behalf of CGI <help.candidate@njoyn.com>
+From: Njoyn Helpdesk <helpdesk@njoyn.com> on behalf of QXT <help.candidate@njoyn.com>
 Sent: Monday, July 6, 2026 12:21 PM
 To: Jordan Avery <jordan@seeker.example>
 Subject: Job Application Acknowledgement - Director, Generative AI
 
 Dear Jordan Avery
-Thank you for your interest in a career with CGI. We are pleased to confirm the receipt of your resume.`;
+Thank you for your interest in a career with QXT. We are pleased to confirm the receipt of your resume.`;
 
     // Parser: skip the outer forwarder (you), resolve the "on behalf of" employer.
     const meta = parseForwardedEmail(
@@ -157,9 +157,9 @@ Thank you for your interest in a career with CGI. We are pleased to confirm the 
       textBody,
     );
     expect(meta.originalSenderEmail).toBe('help.candidate@njoyn.com');
-    expect(meta.originalCompany).toBe('CGI');
+    expect(meta.originalCompany).toBe('QXT');
 
-    // End-to-end: unwrapped content classifies as a confirmation, company CGI.
+    // End-to-end: unwrapped content classifies as a confirmation, company QXT.
     const classified = classificationInputFromEmail({
       subject: 'Fw: Job Application Acknowledgement - Director, Generative AI',
       fromEmail: 'jordan@seeker.example',
@@ -171,20 +171,20 @@ Thank you for your interest in a career with CGI. We are pleased to confirm the 
       textBody: classified.textBody,
     });
     expect(result.classification).toBe('Application Confirmation');
-    expect(result.companyName).toBe('CGI');
+    expect(result.companyName).toBe('QXT');
   });
 
-  it('classifies forwarded Pathstream interview confirmation using original sender and body', () => {
+  it('classifies forwarded Lumenfield interview confirmation using original sender and body', () => {
     const textBody = `---------- Forwarded message ---------
-From: John Hardin <jhardin@pathstream.com>
+From: John Quillby <jquillby@lumenfield.example>
 Date: Mon, Jul 1, 2026 at 2:00 PM
-Subject: Pathstream | Interview Confirmation for Engineering Manager
+Subject: Lumenfield | Interview Confirmation for Engineering Manager
 To: seeker@example.com
 
-Your interview with Pathstream for the Engineering Manager position is confirmed for July 5, 2026 at 2:00 PM PT.`;
+Your interview with Lumenfield for the Engineering Manager position is confirmed for July 5, 2026 at 2:00 PM PT.`;
 
     const classified = classificationInputFromEmail({
-      subject: 'Fwd: Pathstream | Interview Confirmation for Engineering Manager',
+      subject: 'Fwd: Lumenfield | Interview Confirmation for Engineering Manager',
       fromEmail: 'jordan@seeker.example',
       textBody,
     });
@@ -196,7 +196,7 @@ Your interview with Pathstream for the Engineering Manager position is confirmed
     });
 
     expect(result.classification).toBe('Scheduling');
-    expect(result.companyName).toBe('Pathstream');
+    expect(result.companyName).toBe('Lumenfield');
     expect(result.positionTitle).toBe('Engineering Manager');
     expect(result.interviewDatetime).toMatch(/^2026-07-05/);
   });

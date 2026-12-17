@@ -148,7 +148,7 @@ describe('emailApplicationMatcher', () => {
   it('does not accept a single low-confidence candidate as bestMatch just because it is the only one (issue #14, real production shape)', () => {
     // Reproduces the real terapak.com mismatch: an unrelated application has a
     // contact whose email happens to match the sender (score +40 from the
-    // contact link alone), but the email's actual company/role ("Pathstream" /
+    // contact link alone), but the email's actual company/role ("Lumenfield" /
     // "Engineering Manager") share nothing with the application's
     // ("terapak.com" / "Unknown role") -- both contribute a 0 company/role
     // score. Before the fix, being the ONLY candidate with any score exempted
@@ -167,8 +167,8 @@ describe('emailApplicationMatcher', () => {
         id: createId(),
         userId,
         applicationId: 'app-terapak',
-        name: 'Jon Hardin',
-        email: 'jhardin@pathstream.com',
+        name: 'Jon Quillby',
+        email: 'jquillby@lumenfield.example',
         linkedIn: '',
         messageNotes: '',
         nextAction: '',
@@ -178,10 +178,10 @@ describe('emailApplicationMatcher', () => {
       .run();
 
     const result = matchEmailToApplications(db, userId, {
-      fromEmail: 'jhardin@pathstream.com',
-      companyName: 'Pathstream',
+      fromEmail: 'jquillby@lumenfield.example',
+      companyName: 'Lumenfield',
       positionTitle: 'Engineering Manager',
-      recruiterName: 'Jon Hardin',
+      recruiterName: 'Jon Quillby',
     });
 
     // The contact-email match still surfaces the app as a low-score candidate...

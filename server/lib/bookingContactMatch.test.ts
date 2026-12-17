@@ -67,7 +67,7 @@ function setup() {
   seedApplication(db, userId, {
     id: 'app-grocer',
     company: 'Example Grocer',
-    roleTitle: 'Senior Engineering Manager, DC Buying',
+    roleTitle: 'Senior Engineering Manager, Widget Buying',
     status: 'recruiter_screen',
   });
   seedApplication(db, userId, { id: 'app-other', company: 'Other Co', roleTitle: 'Director', status: 'applied' });
@@ -203,7 +203,7 @@ describe('matching a booking through a saved contact', () => {
       matchEmailToApplications(db, userId, input({ positionTitle: 'Staff Data Scientist' })).bestMatch,
     ).toBeNull();
     expect(
-      matchEmailToApplications(db, userId, input({ positionTitle: 'Senior Engineering Manager, DC Buying' }))
+      matchEmailToApplications(db, userId, input({ positionTitle: 'Senior Engineering Manager, Widget Buying' }))
         .bestMatch?.applicationId,
     ).toBe('app-grocer');
   });
