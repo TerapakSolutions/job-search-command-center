@@ -41,7 +41,8 @@ describe('search signals on the SPA shell and /auth', () => {
     const res = await fetch(`http://127.0.0.1:${port}${urlPath}`, { redirect: 'manual' });
     const body = await res.text();
     await new Promise<void>((resolve) => server.close(() => resolve()));
-    return Object.assign(res, { body });
+    // A Response's `body` is a read-only getter, so the text travels in a plain object.
+    return { status: res.status, headers: res.headers, body };
   }
 
   it.each(PUBLIC_PATHS)('%s declares itself canonical and stays indexable', async (p) => {
