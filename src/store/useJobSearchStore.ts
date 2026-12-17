@@ -56,6 +56,7 @@ interface JobSearchState {
 }
 
 const FOLLOW_UP_SAVE_FAILED = 'Couldn\'t save "I followed up". Click it again to retry.';
+const REPLY_SAVE_FAILED = 'Couldn\'t save "They replied". Click it again to retry.';
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -327,6 +328,7 @@ const storeCreator = (
     // open tab brings the card back on time without a reload.
     const lastReplyAt = now.toISOString();
     const lastContactDate = followedUpContactDate(contact.lastContactDate, now) ?? contact.lastContactDate;
+    const restore = { lastReplyAt: contact.lastReplyAt, lastContactDate: contact.lastContactDate };
     set((state) => ({
       contacts: state.contacts.map((c) => (c.id === contactId ? { ...c, lastReplyAt, lastContactDate } : c)),
     }));
@@ -341,9 +343,21 @@ const storeCreator = (
           body: '',
           occurredAt: lastReplyAt,
         })
-        .catch(() => {
-          set({ error: 'Failed to log their reply.' });
-        });
+        .then(
+          () => {
+            if (get().error === REPLY_SAVE_FAILED) set({ error: null });
+          },
+          () => {
+            // A failure the server reports saved nothing (it stores the
+            // activity and the reply together), so undo it here: "They replied"
+            // shows again to retry. If the save landed but the response was
+            // lost, the retry adds a second activity; the reply time stays right.
+            set((state) => ({
+              contacts: state.contacts.map((c) => (c.id === contactId ? { ...c, ...restore } : c)),
+              error: REPLY_SAVE_FAILED,
+            }));
+          },
+        );
     }
   },
 
