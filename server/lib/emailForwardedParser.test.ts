@@ -80,7 +80,7 @@ Your interview with Lumenfield for the Engineering Manager position is confirmed
 describe('classificationInputFromEmail', () => {
   it('uses original body and sender for forwarded application confirmations', () => {
     const textBody = `---------- Forwarded message ---------
-From: Solace Health <no-reply@solacehealth.example>
+From: Wrenfold Health <no-reply@wrenfoldhealth.example>
 Date: Tue, Jul 1, 2026 at 8:00 AM
 Subject: Confirming your application
 To: jordan@seeker.example
@@ -93,7 +93,7 @@ Confirming your application for Product Manager.`;
       textBody,
     });
 
-    expect(input.fromEmail).toBe('no-reply@solacehealth.example');
+    expect(input.fromEmail).toBe('no-reply@wrenfoldhealth.example');
     expect(input.subject).toBe('Confirming your application');
     expect(input.textBody).toContain('Confirming your application');
   });
