@@ -45,31 +45,69 @@ function calls() {
 beforeEach(() => {
   mockApiRequest.mockReset();
   mockApiRequest.mockResolvedValue({});
-  useJobSearchStore.setState({ contacts: [recruiter], applications: [], interviews: [] });
+  useJobSearchStore.setState({ contacts: [recruiter], applications: [], interviews: [], error: null });
 });
 
 describe('"I followed up"', () => {
-  it('logs an outbound touch now and moves the contact date to today', () => {
+  const followUpPost = (now: Date) => [
+    '/communications',
+    'POST',
+    {
+      applicationId: 'app-1',
+      contactId: 'c-1',
+      channel: 'email',
+      direction: 'outbound',
+      subject: 'Followed up (logged from Today)',
+      body: '',
+      occurredAt: now.toISOString(),
+    },
+  ];
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it('logs an outbound touch now, then moves the contact date to today', async () => {
     const now = new Date('2026-11-24T12:00:00');
     useJobSearchStore.getState().logFollowUp('c-1', now);
 
     expect(useJobSearchStore.getState().contacts[0].lastContactDate).toBe('2026-11-24');
+    // The activity is saved first, so a failed save leaves the server untouched.
+    expect(calls()).toEqual([followUpPost(now)]);
+    await flush();
+    expect(calls()).toEqual([followUpPost(now), ['/contacts/c-1', 'PUT', { lastContactDate: '2026-11-24' }]]);
+  });
+
+  it('puts the card back and shows the failure when the follow-up does not save', async () => {
+    mockApiRequest.mockRejectedValue(new Error('offline'));
+    const screening = { id: 'app-1', company: 'Acme Bank', status: 'recruiter_screen', createdAt: '2026-10-01T00:00:00.000Z' } as Application;
+    useJobSearchStore.setState({ applications: [screening] });
+    const now = new Date('2026-11-24T12:00:00');
+    useJobSearchStore.getState().logFollowUp('c-1', now);
+    await flush();
+
+    const [c] = useJobSearchStore.getState().contacts;
+    expect(c.followedUpAt).toBeUndefined();
+    expect(c.lastContactDate).toBe('2026-11-10');
+    expect(calls()).toEqual([followUpPost(now)]);
+    expect(useJobSearchStore.getState().error).toBe('Couldn\'t save "I followed up". Click it again to retry.');
+    const pings = computeReminders([screening], useJobSearchStore.getState().contacts, now).map((r) => r.type);
+    expect(pings).toEqual(['recruiter_no_reply']);
+  });
+
+  it('a retry after a failed save logs the follow-up once and clears the error', async () => {
+    mockApiRequest.mockRejectedValueOnce(new Error('offline'));
+    const failedAt = new Date('2026-11-24T12:00:00');
+    useJobSearchStore.getState().logFollowUp('c-1', failedAt);
+    await flush();
+    const retryAt = new Date('2026-11-24T12:05:00');
+    useJobSearchStore.getState().logFollowUp('c-1', retryAt);
+    await flush();
+
     expect(calls()).toEqual([
+      followUpPost(failedAt),
+      followUpPost(retryAt),
       ['/contacts/c-1', 'PUT', { lastContactDate: '2026-11-24' }],
-      [
-        '/communications',
-        'POST',
-        {
-          applicationId: 'app-1',
-          contactId: 'c-1',
-          channel: 'email',
-          direction: 'outbound',
-          subject: 'Followed up (logged from Today)',
-          body: '',
-          occurredAt: now.toISOString(),
-        },
-      ],
     ]);
+    expect(useJobSearchStore.getState().contacts[0].followedUpAt).toBe(retryAt.toISOString());
+    expect(useJobSearchStore.getState().error).toBeNull();
   });
 
   it('keeps the card cleared in the open tab, past 3 business days, without a reload', () => {

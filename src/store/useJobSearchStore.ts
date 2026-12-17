@@ -37,8 +37,11 @@ interface JobSearchState {
   addContact: (input: ContactInput) => Contact;
   updateContact: (id: string, input: Partial<ContactInput>) => void;
   deleteContact: (id: string) => void;
-  /** "I followed up" on a Ping recruiter nudge: log an outbound touch now and restart the clock. */
-  logFollowUp: (contactId: string, now?: Date) => void;
+  /**
+   * "I followed up" on a Ping recruiter nudge: log an outbound touch now and
+   * restart the clock. Resolves false when the save failed and was undone.
+   */
+  logFollowUp: (contactId: string, now?: Date) => Promise<boolean>;
   /** "They replied" on Contacts: log their reply now, which clears "I followed up" and restarts the clock. */
   logReply: (contactId: string, now?: Date) => void;
   /** Confirm "Close thread": no more nudges for this recruiter. */
@@ -51,6 +54,8 @@ interface JobSearchState {
   importData: (json: string) => void;
   clearAll: () => void;
 }
+
+const FOLLOW_UP_SAVE_FAILED = 'Couldn\'t save "I followed up". Click it again to retry.';
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -272,31 +277,46 @@ const storeCreator = (
 
   logFollowUp: (contactId, now = new Date()) => {
     const contact = get().contacts.find((c) => c.id === contactId);
-    if (!contact) return;
+    if (!contact) return Promise.resolve(false);
     const lastContactDate = followedUpContactDate(contact.lastContactDate, now);
-    // Local only (the server derives it from the activity logged below), so an
-    // open tab keeps the card cleared without a reload. Set first, so a failed
-    // contact save's rollback keeps it.
+    // Local first (the server derives followedUpAt from the activity logged
+    // below), so an open tab clears the card at once.
     const followedUpAt = now.toISOString();
+    const restore = { followedUpAt: contact.followedUpAt, lastContactDate: contact.lastContactDate };
     set((state) => ({
-      contacts: state.contacts.map((c) => (c.id === contactId ? { ...c, followedUpAt } : c)),
+      contacts: state.contacts.map((c) =>
+        c.id === contactId ? { ...c, followedUpAt, ...(lastContactDate ? { lastContactDate } : {}) } : c,
+      ),
     }));
-    if (lastContactDate) get().updateContact(contactId, { lastContactDate });
-    if (!isDemoMode() && contact.applicationId) {
-      communicationsApi
-        .create({
-          applicationId: contact.applicationId,
-          contactId,
-          channel: 'email',
-          direction: 'outbound',
-          subject: 'Followed up (logged from Today)',
-          body: '',
-          occurredAt: now.toISOString(),
-        })
-        .catch(() => {
-          set({ error: 'Failed to log the follow-up.' });
-        });
+    if (isDemoMode() || !contact.applicationId) {
+      if (lastContactDate) get().updateContact(contactId, { lastContactDate });
+      return Promise.resolve(true);
     }
+    // Save the activity first: if it fails, nothing changed on the server, the
+    // card comes back and clicking again is the retry. Only then move the
+    // contact date (its own rollback keeps followedUpAt, which is already saved).
+    return communicationsApi
+      .create({
+        applicationId: contact.applicationId,
+        contactId,
+        channel: 'email',
+        direction: 'outbound',
+        subject: 'Followed up (logged from Today)',
+        body: '',
+        occurredAt: followedUpAt,
+      })
+      .then(() => {
+        if (get().error === FOLLOW_UP_SAVE_FAILED) set({ error: null });
+        if (lastContactDate) get().updateContact(contactId, { lastContactDate });
+        return true;
+      })
+      .catch(() => {
+        set((state) => ({
+          contacts: state.contacts.map((c) => (c.id === contactId ? { ...c, ...restore } : c)),
+          error: FOLLOW_UP_SAVE_FAILED,
+        }));
+        return false;
+      });
   },
 
   logReply: (contactId, now = new Date()) => {
