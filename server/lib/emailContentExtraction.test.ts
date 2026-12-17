@@ -215,7 +215,7 @@ describe('emailContentExtraction', () => {
   it('extracts role from acknowledgement subjects and strips the requisition ID', () => {
     expect(
       extractRoleFromAcknowledgementSubject(
-        'Job Application Acknowledgement - Director, Generative AI & Intelligent Automation, J0526-0580',
+        'Job Application Acknowledgement - Director, Generative AI & Intelligent Automation, J0000-0000',
       ),
     ).toBe('Director, Generative AI & Intelligent Automation');
     expect(
@@ -233,7 +233,7 @@ describe('emailContentExtraction', () => {
     expect(
       resolveRoleTitle({
         positionTitle: null,
-        subject: 'Job Application Acknowledgement - Director, Generative AI & Intelligent Automation, J0526-0580',
+        subject: 'Job Application Acknowledgement - Director, Generative AI & Intelligent Automation, J0000-0000',
       }),
     ).toBe('Director, Generative AI & Intelligent Automation');
   });
