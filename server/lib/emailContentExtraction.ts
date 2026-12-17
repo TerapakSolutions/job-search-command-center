@@ -44,7 +44,7 @@ const GENERIC_SENDER_LOCAL_PARTS = new Set([
 
 // Some ATS platforms send from an address whose account tenant IS the
 // employer. Workday notifications come from "{tenant}@myworkday.com"
-// (e.g. brightwell@myworkday.com => Brightwell), where the sender domain
+// (e.g. quillmoor@myworkday.com => Quillmoor), where the sender domain
 // alone would otherwise be dismissed as an ATS.
 export function extractEmployerFromAtsSender(
   email: string | null | undefined,

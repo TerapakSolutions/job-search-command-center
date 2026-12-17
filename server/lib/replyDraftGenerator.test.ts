@@ -135,7 +135,7 @@ describe('buildReplyDraftPrompt application context', () => {
         emailDate: '2026-11-10',
         application: {
           stage: 'Recruiter Screen',
-          agency: 'Code Talent',
+          agency: 'Quarry Talent',
           submittedDate: '2026-11-16',
           dateApplied: null,
           interviews: [{ date: '2026-11-13', type: 'video', past: true }],

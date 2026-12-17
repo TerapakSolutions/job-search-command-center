@@ -214,7 +214,7 @@ Thank you for your application to TnG.`,
     const userId = seedTestUser(db);
     db.insert(applications)
       .values({
-        id: 'app-existing-pwc',
+        id: 'app-existing-tng',
         userId,
         company: 'TnG',
         roleTitle: 'Engineer',

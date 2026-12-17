@@ -84,7 +84,7 @@ describe('emailContentExtraction', () => {
   });
 
   it('extracts the tenant employer from Workday ATS senders', () => {
-    expect(extractEmployerFromAtsSender('brightwell@myworkday.com')).toBe('Brightwell');
+    expect(extractEmployerFromAtsSender('quillmoor@myworkday.com')).toBe('Quillmoor');
     expect(extractEmployerFromAtsSender('acme@workday.com')).toBe('Acme');
     // generic local-parts are not an employer
     expect(extractEmployerFromAtsSender('noreply@myworkday.com')).toBeNull();
@@ -92,15 +92,15 @@ describe('emailContentExtraction', () => {
     expect(extractEmployerFromAtsSender('recruiter@lumenfield.example')).toBeNull();
   });
 
-  it('resolves Brightwell from a Workday sender when the subject has no company', () => {
+  it('resolves Quillmoor from a Workday sender when the subject has no company', () => {
     expect(
       resolveEmployerCompany({
         companyName: 'Workday',
         originalCompany: null,
         subject: 'Thank You for Your Application!',
-        senderEmail: 'brightwell@myworkday.com',
+        senderEmail: 'quillmoor@myworkday.com',
       }),
-    ).toBe('Brightwell');
+    ).toBe('Quillmoor');
   });
 
   it('resolves employer from subject before ATS platform names', () => {
@@ -340,12 +340,12 @@ describe('extractRoleFromApplicationBody', () => {
   it('leaves a requisition ID out of the title', () => {
     expect(
       extractRoleFromApplicationBody(
-        'Thank you for your interest in the Sr. Manager, Engineering (ID: 20261616) position.',
+        'Thank you for your interest in the Sr. Manager, Engineering (ID: 00000000) position.',
       ),
     ).toBeNull();
     expect(
       extractRoleFromApplicationBody(
-        'Thank you for your application for the position of Sr. Manager, Engineering (ID: 20261616).',
+        'Thank you for your application for the position of Sr. Manager, Engineering (ID: 00000000).',
       ),
     ).toBe('Sr. Manager, Engineering');
   });

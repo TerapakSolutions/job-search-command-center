@@ -37,7 +37,7 @@ describe('emailAutomationService', () => {
     const db = createTestDb();
     const userId = seedTestUser(db);
     const emailId = seedInboundEmail(db, {
-      id: 'email-valon',
+      id: 'email-torvane',
       toEmail: 'seeker@example.com',
       fromEmail: 'no-reply@ashbyhq.com',
       subject: 'Thank you for applying to Torvane',
@@ -71,7 +71,7 @@ describe('emailAutomationService', () => {
     const db = createTestDb();
     const userId = seedTestUser(db);
     const emailId = seedInboundEmail(db, {
-      id: 'email-valon-run',
+      id: 'email-torvane-run',
       toEmail: 'seeker@example.com',
       fromEmail: 'no-reply@ashbyhq.com',
       subject: 'Thank you for applying to Torvane',

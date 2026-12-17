@@ -20,7 +20,7 @@ Subject: Example Grocer Interview Request
 
 Jordan,
 
-Thank you so much for your interest in the Senior Engineering Manager, DC Buying role with Example Grocer! We've had a chance to review your application, and we're impressed with your background. We would love to schedule a 30-minute initial Zoom screening call to learn more about your experience and share a bit more about what we're building here at Example Grocer.
+Thank you so much for your interest in the Senior Engineering Manager, Widget Buying role with Example Grocer! We've had a chance to review your application, and we're impressed with your background. We would love to schedule a 30-minute initial Zoom screening call to learn more about your experience and share a bit more about what we're building here at Example Grocer.
 
 To schedule your next interview(s), please select a time through the Calendly link below.
 

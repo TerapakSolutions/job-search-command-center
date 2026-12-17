@@ -362,7 +362,7 @@ Hi, just checking in on next steps.`;
         company: 'Verdella',
         roleTitle: 'Senior Engineering Manager',
         status: 'recruiter_screen',
-        agency: 'Code Talent',
+        agency: 'Quarry Talent',
         submittedDate: '2026-11-16',
         dateApplied: '2026-11-09',
       });
@@ -401,7 +401,7 @@ Hi, just checking in on next steps.`;
       expect(prompts[0].emailDate).toBe('2026-11-10');
       expect(prompts[0].application).toEqual({
         stage: 'Recruiter Screen',
-        agency: 'Code Talent',
+        agency: 'Quarry Talent',
         submittedDate: '2026-11-16',
         dateApplied: '2026-11-09',
         interviews: [{ date: '2026-11-13', type: 'video', past: true }],
