@@ -5,8 +5,9 @@ import { communications } from '../db/schema.js';
 import { createCrudRouter } from './crudRouter.js';
 import { createTestDb, seedApplication, seedTestUser } from './testDb.js';
 
-// "I followed up" must be safe to retry after a failed save: a request the
-// server reports as failed leaves nothing behind. Invented identities.
+// "They replied" must be safe to retry after a failed save: a request the
+// server reports as failed leaves nothing behind, including the reply its
+// after-create step records. Invented identities.
 
 type Db = ReturnType<typeof createTestDb>;
 

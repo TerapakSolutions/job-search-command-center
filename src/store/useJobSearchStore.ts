@@ -348,8 +348,10 @@ const storeCreator = (
             if (get().error === REPLY_SAVE_FAILED) set({ error: null });
           },
           () => {
-            // Nothing was saved (the server stores the activity and the reply
-            // together), so undo it here: "They replied" shows again to retry.
+            // A failure the server reports saved nothing (it stores the
+            // activity and the reply together), so undo it here: "They replied"
+            // shows again to retry. If the save landed but the response was
+            // lost, the retry adds a second activity; the reply time stays right.
             set((state) => ({
               contacts: state.contacts.map((c) => (c.id === contactId ? { ...c, ...restore } : c)),
               error: REPLY_SAVE_FAILED,
