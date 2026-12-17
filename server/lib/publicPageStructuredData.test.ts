@@ -1,6 +1,8 @@
 /** @jest-environment node */
 // Epic TB.3: /login is the one public page that says what this app is. Every route serves the same
 // shell, so the structured data goes into the raw HTML here, the way the canonical goes into a header.
+import fs from 'node:fs';
+import path from 'node:path';
 import { applyLoginStructuredData, loginStructuredData } from './publicPageStructuredData.js';
 
 const SHELL = '<html><head><title>Job Search Command Center</title></head><body><div id="root"></div></body></html>';
@@ -48,5 +50,15 @@ describe('applyLoginStructuredData', () => {
 
   it('returns a shell with no </head> unchanged', () => {
     expect(applyLoginStructuredData('<div id="root"></div>')).toBe('<div id="root"></div>');
+  });
+});
+
+// Fable review on #160 (S2): the helper does nothing to HTML with no `</head>`, and every other test
+// uses a hand-written shell. This one uses the real index.html, which the build turns into
+// dist/index.html, so a template change that loses `</head>` fails here, not silently in prod.
+describe('against the real index.html', () => {
+  it('inserts exactly one block into the shell the build ships', () => {
+    const html = fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf8');
+    expect(applyLoginStructuredData(html).match(/application\/ld\+json/g)).toHaveLength(1);
   });
 });

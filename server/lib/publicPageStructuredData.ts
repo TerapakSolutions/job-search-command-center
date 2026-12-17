@@ -9,8 +9,8 @@
 const SITE = 'https://jobsearch.terapak.com';
 
 /**
- * The parent company, as camp-scout-ai (`src/utils/pageMeta.js`) and seoplatform.ai
- * (`server/structuredData.js`) publish it. Keep it identical: one character different and Google
+ * The parent company, as camp-scout-ai (`src/utils/pageMeta.js`) and trend-dashboard-ui, which
+ * serves seoplatform.ai (`server/structuredData.js`), publish it. Keep it identical: one character different and Google
  * reads two companies. A full node, because terapak.com does not publish it yet.
  */
 export const TERAPAK_ORGANIZATION = {
