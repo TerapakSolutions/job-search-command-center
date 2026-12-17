@@ -151,7 +151,20 @@ export function aggregateBriefingData(
       c.direction === 'inbound' && isInWindow(c.occurredAt, start, end),
   );
 
-  const inboundEmailRows = db.select().from(inboundEmails).all();
+  // Summary fields only: `payload` (the raw message, with attachments) can be
+  // megabytes per email and the briefing never reads it.
+  const inboundEmailRows = db
+    .select({
+      id: inboundEmails.id,
+      subject: inboundEmails.subject,
+      fromEmail: inboundEmails.fromEmail,
+      toEmail: inboundEmails.toEmail,
+      receivedAt: inboundEmails.receivedAt,
+      classification: inboundEmails.classification,
+      deletedAt: inboundEmails.deletedAt,
+    })
+    .from(inboundEmails)
+    .all();
   const matchedInboundEmails = inboundEmailRows.filter((email) => {
     if (isInboundEmailDeleted(email)) return false;
     if (!isInWindow(email.receivedAt, start, end)) return false;
