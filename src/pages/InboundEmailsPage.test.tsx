@@ -726,6 +726,55 @@ describe('InboundEmailsPage', () => {
       }
     });
 
+    // A list response the test answers by hand.
+    const deferred = () => {
+      let resolve!: (v: typeof sampleList) => void;
+      const promise = new Promise<typeof sampleList>((r) => {
+        resolve = r;
+      });
+      return { promise, resolve };
+    };
+    const otherList = {
+      ...sampleList,
+      items: [{ ...sampleList.items[0], id: 'email-2', fromEmail: 'hiring@vendor-b.example', subject: 'Newer list' }],
+    };
+
+    it('an older list response that lands after a newer one is ignored', async () => {
+      renderPage();
+      await screen.findByRole('button', { name: /recruiter@acme.com/i });
+      const older = deferred();
+      mockFetchInboundEmails.mockReturnValueOnce(older.promise).mockResolvedValueOnce(otherList);
+      await userEvent.click(screen.getByRole('button', { name: /Refresh/i }));
+      fireEvent.change(screen.getByPlaceholderText('Filter by sender'), { target: { value: 'vendor' } });
+      expect(await screen.findByText('Newer list')).toBeTruthy();
+
+      await act(async () => {
+        older.resolve(sampleList);
+      });
+      expect(screen.getByText('Newer list')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /recruiter@acme.com/i })).toBeNull();
+    });
+
+    it('an older request that settles first does not end the newer one\'s loading', async () => {
+      renderPage();
+      await screen.findByRole('button', { name: /recruiter@acme.com/i });
+      const older = deferred();
+      const newer = deferred();
+      mockFetchInboundEmails.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+      await userEvent.click(screen.getByRole('button', { name: /Refresh/i }));
+      fireEvent.change(screen.getByPlaceholderText('Filter by sender'), { target: { value: 'vendor' } });
+
+      await act(async () => {
+        older.resolve(sampleList);
+      });
+      // The newer request is still out: Refresh stays disabled until it answers.
+      expect((screen.getByRole('button', { name: /Refresh/i }) as HTMLButtonElement).disabled).toBe(true);
+      await act(async () => {
+        newer.resolve(otherList);
+      });
+      expect((screen.getByRole('button', { name: /Refresh/i }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
     it('a list request that never answers stops with a retry message', async () => {
       jest.useFakeTimers();
       try {
