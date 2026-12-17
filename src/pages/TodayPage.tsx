@@ -435,8 +435,11 @@ function ReminderItem({ reminder }: { reminder: Reminder }) {
             <button
               type="button"
               onClick={() => {
-                logFollowUp(contactId);
                 setDismissed(true);
+                // A save that failed is undone in the store: show the card again to retry.
+                void Promise.resolve(logFollowUp(contactId)).then((saved) => {
+                  if (saved === false) setDismissed(false);
+                });
               }}
               className="px-3 py-1.5 text-sm bg-gray-700 text-white rounded-lg hover:bg-gray-800"
             >
