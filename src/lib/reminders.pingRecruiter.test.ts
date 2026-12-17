@@ -278,9 +278,9 @@ describe('agency preference and Keep open', () => {
   });
 
   it('matches the whole domain label, not a substring', () => {
-    const sub = c('x', 'Tekstaff', { email: 'x@tekstaff.example', lastContactDate: '2026-11-23' });
-    const rep = c('rep', '', { email: 'rep@tek.example' });
-    expect(pinged(app({ agency: 'TEK, Inc.' }), [sub, rep])).toEqual(['rep']);
+    const sub = c('x', 'Veskstaff', { email: 'x@veskstaff.example', lastContactDate: '2026-11-23' });
+    const rep = c('rep', '', { email: 'rep@vesk.example' });
+    expect(pinged(app({ agency: 'Vesk, Inc.' }), [sub, rep])).toEqual(['rep']);
   });
 });
 
