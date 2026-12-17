@@ -68,10 +68,10 @@ describe('"I followed up"', () => {
     const now = new Date('2026-11-24T12:00:00');
     useJobSearchStore.getState().logFollowUp('c-1', now);
 
-    expect(useJobSearchStore.getState().contacts[0].lastContactDate).toBe('2026-11-24');
     // The activity is saved first, so a failed save leaves the server untouched.
     expect(calls()).toEqual([followUpPost(now)]);
     await flush();
+    expect(useJobSearchStore.getState().contacts[0].lastContactDate).toBe('2026-11-24');
     expect(calls()).toEqual([followUpPost(now), ['/contacts/c-1', 'PUT', { lastContactDate: '2026-11-24' }]]);
   });
 
@@ -131,6 +131,8 @@ describe('"I followed up"', () => {
     useJobSearchStore.getState().logFollowUp('c-1', now);
     await new Promise((r) => setTimeout(r, 0));
     expect(useJobSearchStore.getState().contacts[0].followedUpAt).toBe(now.toISOString());
+    // The date save failed, so the open tab shows the date the server kept.
+    expect(useJobSearchStore.getState().contacts[0].lastContactDate).toBe('2026-11-10');
   });
 });
 

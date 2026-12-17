@@ -282,11 +282,9 @@ const storeCreator = (
     // Local first (the server derives followedUpAt from the activity logged
     // below), so an open tab clears the card at once.
     const followedUpAt = now.toISOString();
-    const restore = { followedUpAt: contact.followedUpAt, lastContactDate: contact.lastContactDate };
+    const previousFollowedUpAt = contact.followedUpAt;
     set((state) => ({
-      contacts: state.contacts.map((c) =>
-        c.id === contactId ? { ...c, followedUpAt, ...(lastContactDate ? { lastContactDate } : {}) } : c,
-      ),
+      contacts: state.contacts.map((c) => (c.id === contactId ? { ...c, followedUpAt } : c)),
     }));
     if (isDemoMode() || !contact.applicationId) {
       if (lastContactDate) get().updateContact(contactId, { lastContactDate });
@@ -294,7 +292,8 @@ const storeCreator = (
     }
     // Save the activity first: if it fails, nothing changed on the server, the
     // card comes back and clicking again is the retry. Only then move the
-    // contact date (its own rollback keeps followedUpAt, which is already saved).
+    // contact date; if that save fails, its own rollback restores the old date
+    // and keeps followedUpAt, which is already saved.
     return communicationsApi
       .create({
         applicationId: contact.applicationId,
@@ -312,7 +311,9 @@ const storeCreator = (
       })
       .catch(() => {
         set((state) => ({
-          contacts: state.contacts.map((c) => (c.id === contactId ? { ...c, ...restore } : c)),
+          contacts: state.contacts.map((c) =>
+            c.id === contactId ? { ...c, followedUpAt: previousFollowedUpAt } : c,
+          ),
           error: FOLLOW_UP_SAVE_FAILED,
         }));
         return false;

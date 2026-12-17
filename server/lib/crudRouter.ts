@@ -18,7 +18,7 @@ interface CrudRouterOptions<TInsert extends Record<string, unknown>> {
     body: Record<string, unknown>,
     timestamp: string,
   ) => Partial<TInsert>;
-  /** Runs after a row is created, with the stored row, in the same transaction (optional). */
+  /** Runs after a row is created, with the stored row (optional). */
   afterCreate?: (row: Record<string, unknown>, userId: string) => void;
 }
 
@@ -75,18 +75,13 @@ export function createCrudRouter<TInsert extends Record<string, unknown>>({
       ...buildCreate(req.body, id, timestamp),
       userId,
     };
-    // One transaction with the after-create step: if that step throws, the
-    // row is not kept, so the client's retry can't store it twice.
-    const created = db.transaction(() => {
-      db.insert(table).values(row).run();
-      const rows = db
-        .select()
-        .from(table)
-        .where(byIdAndUser(idCol, userIdCol, id, userId))
-        .all();
-      if (afterCreate && rows[0]) afterCreate(rows[0] as Record<string, unknown>, userId);
-      return rows;
-    });
+    db.insert(table).values(row).run();
+    const created = db
+      .select()
+      .from(table)
+      .where(byIdAndUser(idCol, userIdCol, id, userId))
+      .all();
+    if (afterCreate && created[0]) afterCreate(created[0] as Record<string, unknown>, userId);
     res.status(201).json(created[0]);
   });
 
