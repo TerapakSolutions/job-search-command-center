@@ -28,9 +28,11 @@ function buildQuery(filters: InboundEmailFilters = {}): string {
 
 export async function fetchInboundEmails(
   filters: InboundEmailFilters = {},
+  options: { signal?: AbortSignal } = {},
 ): Promise<InboundEmailListResponse> {
   return request<InboundEmailListResponse>(
     `/inbound-emails${buildQuery(filters)}`,
+    { signal: options.signal },
   );
 }
 

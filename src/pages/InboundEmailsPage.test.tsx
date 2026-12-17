@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import InboundEmailsPage from './InboundEmailsPage';
@@ -233,8 +233,8 @@ describe('InboundEmailsPage', () => {
     );
 
     expect(await screen.findByText('Older linked email')).toBeTruthy();
-    // The list (which doesn't contain email-99) has loaded since.
-    await waitFor(() => expect(mockFetchInboundEmails.mock.calls.length).toBeGreaterThan(1));
+    // The list (which doesn't contain email-99) has loaded and is on screen.
+    expect(await screen.findByRole('button', { name: /recruiter@acme.com/i })).toBeTruthy();
     expect(screen.getByText('Older linked email')).toBeTruthy();
   });
 
@@ -385,6 +385,7 @@ describe('InboundEmailsPage', () => {
     const toggle = await screen.findByRole('button', { name: 'Show 2 hidden non-job emails' });
     expect(mockFetchInboundEmails).toHaveBeenLastCalledWith(
       expect.not.objectContaining({ includeHidden: true }),
+      expect.anything(),
     );
 
     await userEvent.click(toggle);
@@ -392,6 +393,7 @@ describe('InboundEmailsPage', () => {
     await waitFor(() =>
       expect(mockFetchInboundEmails).toHaveBeenLastCalledWith(
         expect.objectContaining({ includeHidden: true }),
+        expect.anything(),
       ),
     );
   });
@@ -622,6 +624,177 @@ describe('InboundEmailsPage', () => {
 
       expect((button as HTMLButtonElement).disabled).toBe(true);
       expect(screen.getByText(/Link this email to an application first/i)).toBeTruthy();
+    });
+  });
+  // Each list load reads every stored email on the server, so the page must
+  // not reload the list more than it needs to (Inbound hangs ticket).
+  describe('loads the list only when needed', () => {
+    const renderPage = () =>
+      render(
+        <MemoryRouter>
+          <InboundEmailsPage />
+        </MemoryRouter>,
+      );
+
+    it('opening an email does not reload the list', async () => {
+      renderPage();
+      await userEvent.click(await screen.findByRole('button', { name: /recruiter@acme.com/i }));
+      expect(await screen.findByText('Hello candidate')).toBeTruthy();
+      expect(mockFetchInboundEmails).toHaveBeenCalledTimes(1);
+    });
+
+    it('while the open email is processing, polls only that email, then reloads the list once', async () => {
+      jest.useFakeTimers();
+      try {
+        const processing = { ...sampleList.items[0], ...detailExtensions, processingStatus: 'processing' as const };
+        mockFetchInboundEmailById.mockResolvedValue(processing);
+        renderPage();
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(0);
+        });
+        fireEvent.click(screen.getByRole('button', { name: /recruiter@acme.com/i }));
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(0);
+        });
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(6_500);
+        });
+        expect(mockFetchInboundEmailById.mock.calls.length).toBeGreaterThanOrEqual(3);
+        expect(mockFetchInboundEmails).toHaveBeenCalledTimes(1);
+
+        mockFetchInboundEmailById.mockResolvedValue({ ...processing, processingStatus: 'processed' });
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(3_500);
+        });
+        expect(mockFetchInboundEmails).toHaveBeenCalledTimes(2);
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(10_000);
+        });
+        expect(mockFetchInboundEmails).toHaveBeenCalledTimes(2);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('Refresh keeps the current list on screen while it reloads', async () => {
+      renderPage();
+      expect(await screen.findByText('Interview invite')).toBeTruthy();
+      mockFetchInboundEmails.mockReturnValueOnce(new Promise(() => {}));
+      await userEvent.click(screen.getByRole('button', { name: /Refresh/i }));
+      expect(screen.getByText('Interview invite')).toBeTruthy();
+      expect(screen.queryByText('Loading inbound emails…')).toBeNull();
+    });
+
+    it('a failed list load shows the error, and Refresh retries and clears it', async () => {
+      mockFetchInboundEmails.mockRejectedValueOnce(new Error('Server error. Please try again.'));
+      renderPage();
+      expect(await screen.findByText('Server error. Please try again.')).toBeTruthy();
+      expect(screen.queryByText('No inbound emails match your filters.')).toBeNull();
+
+      await userEvent.click(screen.getByRole('button', { name: /Refresh/i }));
+      expect(await screen.findByRole('button', { name: /recruiter@acme.com/i })).toBeTruthy();
+      expect(screen.queryByText('Server error. Please try again.')).toBeNull();
+    });
+
+    it('a replaced request that times out leaves the newer list alone', async () => {
+      jest.useFakeTimers();
+      try {
+        // Request A never answers; a filter change starts B, which loads.
+        mockFetchInboundEmails.mockImplementationOnce(
+          (_filters, options) =>
+            new Promise((_resolve, reject) => {
+              options?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+            }),
+        );
+        renderPage();
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(0);
+        });
+        fireEvent.change(screen.getByPlaceholderText('Filter by sender'), { target: { value: 'acme' } });
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(0);
+        });
+        expect(screen.getByRole('button', { name: /recruiter@acme.com/i })).toBeTruthy();
+
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(20_000);
+        });
+        expect(screen.queryByText('Loading emails took too long. Click Refresh to try again.')).toBeNull();
+        expect(screen.getByRole('button', { name: /recruiter@acme.com/i })).toBeTruthy();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    // A list response the test answers by hand.
+    const deferred = () => {
+      let resolve!: (v: typeof sampleList) => void;
+      const promise = new Promise<typeof sampleList>((r) => {
+        resolve = r;
+      });
+      return { promise, resolve };
+    };
+    const otherList = {
+      ...sampleList,
+      items: [{ ...sampleList.items[0], id: 'email-2', fromEmail: 'hiring@vendor-b.example', subject: 'Newer list' }],
+    };
+
+    it('an older list response that lands after a newer one is ignored', async () => {
+      renderPage();
+      await screen.findByRole('button', { name: /recruiter@acme.com/i });
+      const older = deferred();
+      mockFetchInboundEmails.mockReturnValueOnce(older.promise).mockResolvedValueOnce(otherList);
+      await userEvent.click(screen.getByRole('button', { name: /Refresh/i }));
+      fireEvent.change(screen.getByPlaceholderText('Filter by sender'), { target: { value: 'vendor' } });
+      expect(await screen.findByText('Newer list')).toBeTruthy();
+
+      await act(async () => {
+        older.resolve(sampleList);
+      });
+      expect(screen.getByText('Newer list')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /recruiter@acme.com/i })).toBeNull();
+    });
+
+    it('an older request that settles first does not end the newer one\'s loading', async () => {
+      renderPage();
+      await screen.findByRole('button', { name: /recruiter@acme.com/i });
+      const older = deferred();
+      const newer = deferred();
+      mockFetchInboundEmails.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+      await userEvent.click(screen.getByRole('button', { name: /Refresh/i }));
+      fireEvent.change(screen.getByPlaceholderText('Filter by sender'), { target: { value: 'vendor' } });
+
+      await act(async () => {
+        older.resolve(sampleList);
+      });
+      // The newer request is still out: Refresh stays disabled until it answers.
+      expect((screen.getByRole('button', { name: /Refresh/i }) as HTMLButtonElement).disabled).toBe(true);
+      await act(async () => {
+        newer.resolve(otherList);
+      });
+      expect((screen.getByRole('button', { name: /Refresh/i }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('a list request that never answers stops with a retry message', async () => {
+      jest.useFakeTimers();
+      try {
+        mockFetchInboundEmails.mockImplementationOnce(
+          (_filters, options) =>
+            new Promise((_resolve, reject) => {
+              options?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+            }),
+        );
+        renderPage();
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(20_000);
+        });
+        expect(screen.queryByText('Loading inbound emails…')).toBeNull();
+        expect(screen.getByText('Loading emails took too long. Click Refresh to try again.')).toBeTruthy();
+        // Not "you have no emails": nothing loaded, so there is no empty result to show.
+        expect(screen.queryByText('No inbound emails match your filters.')).toBeNull();
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 });

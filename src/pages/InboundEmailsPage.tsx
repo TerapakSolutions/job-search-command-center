@@ -64,6 +64,9 @@ function formatReceivedAt(value: string): string {
   });
 }
 
+const LIST_TIMEOUT_MS = 15_000;
+const LIST_TIMEOUT_MESSAGE = 'Loading emails took too long. Click Refresh to try again.';
+
 export default function InboundEmailsPage() {
   const demoMode = isDemoMode();
   const [emails, setEmails] = useState<InboundEmailListItem[]>([]);
@@ -129,12 +132,27 @@ export default function InboundEmailsPage() {
     return filters;
   }, [statusFilter, senderFilter, subjectFilter, fromDate, toDate, showHidden]);
 
+  // Read inside loadList, so opening an email doesn't make a new loadList and
+  // reload the whole list.
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+  // Only the latest list load may update the page: an older one that answers
+  // or times out later must not overwrite it.
+  const listRequestRef = useRef(0);
+
   const loadList = useCallback(async () => {
     if (demoMode) return;
+    const request = ++listRequestRef.current;
+    const isLatest = () => request === listRequestRef.current;
     setLoading(true);
     setError(null);
+    // A request that never answers would spin forever: stop it and say so.
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), LIST_TIMEOUT_MS);
     try {
-      const result = await fetchInboundEmails(listFilters);
+      const result = await fetchInboundEmails(listFilters, { signal: controller.signal });
+      if (!isLatest()) return;
+      const selectedId = selectedIdRef.current;
       setEmails(result.items);
       setTotal(result.total);
       setHiddenCount(result.hiddenCount ?? 0);
@@ -149,11 +167,19 @@ export default function InboundEmailsPage() {
         setDetail(null);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load emails');
+      if (!isLatest()) return;
+      setError(
+        controller.signal.aborted
+          ? LIST_TIMEOUT_MESSAGE
+          : err instanceof Error
+            ? err.message
+            : 'Failed to load emails',
+      );
     } finally {
-      setLoading(false);
+      window.clearTimeout(timer);
+      if (isLatest()) setLoading(false);
     }
-  }, [demoMode, listFilters, selectedId, linkedEmailId]);
+  }, [demoMode, listFilters, linkedEmailId]);
 
   useEffect(() => {
     void loadList();
@@ -190,12 +216,26 @@ export default function InboundEmailsPage() {
     ) {
       return;
     }
+    // Poll only the open email; the list reloads once when it settles (below).
     const timer = window.setInterval(() => {
       void loadDetail(detail.id);
-      void loadList();
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [detail, demoMode, loadDetail, loadList]);
+  }, [detail, demoMode, loadDetail]);
+
+  // When the open email finishes processing, its list row is stale: reload once.
+  const pendingEmailIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!detail || demoMode) return;
+    const pending =
+      detail.processingStatus === 'processing' || detail.processingStatus === 'unprocessed';
+    if (pending) {
+      pendingEmailIdRef.current = detail.id;
+    } else if (pendingEmailIdRef.current === detail.id) {
+      pendingEmailIdRef.current = null;
+      void loadList();
+    }
+  }, [detail, demoMode, loadList]);
 
   const loadAutomation = useCallback(async (id: string) => {
     setAutomationLoading(true);
@@ -607,12 +647,15 @@ export default function InboundEmailsPage() {
             </button>
           </div>
 
-          {loading ? (
+          {loading && emails.length === 0 ? (
             <p className="p-6 text-sm text-gray-500">Loading inbound emails…</p>
           ) : emails.length === 0 ? (
-            <p className="p-6 text-sm text-gray-500 text-center">
-              No inbound emails match your filters.
-            </p>
+            // After a failed load nothing came back, so don't claim there are no matches.
+            error ? null : (
+              <p className="p-6 text-sm text-gray-500 text-center">
+                No inbound emails match your filters.
+              </p>
+            )
           ) : (
             <ul className="divide-y overflow-y-auto flex-1">
               {emails.map((email) => {
