@@ -4,6 +4,8 @@
 
 An open-source **TypeScript + React** app for managing your job search pipeline — track applications, communications, pipeline stages, and daily follow-up actions. Phase 1 adds **SQLite persistence** via a lightweight Express API (Drizzle ORM), with optional browser-only demo mode.
 
+Live at [jobsearch.terapak.com](https://jobsearch.terapak.com/login), built by [Terapak Solutions](https://terapak.com/).
+
 ## Features
 
 - **Application tracking** — company, role, URL, location/remote/hybrid, salary range, date applied, status, notes, interview dates
