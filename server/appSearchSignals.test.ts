@@ -24,7 +24,7 @@ describe('search signals on the SPA shell and /auth', () => {
     db = createTestDb();
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'search-signals-'));
     fs.mkdirSync(path.join(tmp, 'dist'), { recursive: true });
-    fs.writeFileSync(path.join(tmp, 'dist', 'index.html'), '<html>shell</html>');
+    fs.writeFileSync(path.join(tmp, 'dist', 'index.html'), '<html><head><title>shell</title></head><body></body></html>');
     process.chdir(tmp);
   });
 
@@ -39,9 +39,9 @@ describe('search signals on the SPA shell and /auth', () => {
     const addr = server.address();
     const port = typeof addr === 'object' && addr ? addr.port : 0;
     const res = await fetch(`http://127.0.0.1:${port}${urlPath}`, { redirect: 'manual' });
-    await res.text();
+    const body = await res.text();
     await new Promise<void>((resolve) => server.close(() => resolve()));
-    return res;
+    return Object.assign(res, { body });
   }
 
   it.each(PUBLIC_PATHS)('%s declares itself canonical and stays indexable', async (p) => {
@@ -56,6 +56,25 @@ describe('search signals on the SPA shell and /auth', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
     expect(res.headers.get('link')).toBeNull();
+  });
+
+  // Epic TB.3: /login names the app (WebApplication, publisher Terapak) in the raw HTML.
+  it('/login carries one WebApplication block, published by Terapak', async () => {
+    const res = await get('/login');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('link')).toBe(`<${SITE}/login>; rel="canonical"`);
+    expect(res.headers.get('cache-control')).toBe('no-cache');
+    const blocks = res.body.match(/<script type="application\/ld\+json">([^<]*)<\/script>/g) ?? [];
+    expect(blocks).toHaveLength(1);
+    const data = JSON.parse((blocks[0] ?? '').replace(/^<script[^>]*>|<\/script>$/g, ''));
+    expect(data['@type']).toBe('WebApplication');
+    expect(data.publisher['@id']).toBe('https://terapak.com/#organization');
+  });
+
+  it.each(['/privacy', '/', '/today'])('%s carries no structured data', async (p) => {
+    const res = await get(p);
+    expect(res.status).toBe(200);
+    expect(res.body).not.toContain('application/ld+json');
   });
 
   it('/auth/google is noindex on its redirect', async () => {
