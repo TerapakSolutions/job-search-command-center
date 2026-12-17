@@ -696,6 +696,36 @@ describe('InboundEmailsPage', () => {
       expect(screen.queryByText('Server error. Please try again.')).toBeNull();
     });
 
+    it('a replaced request that times out leaves the newer list alone', async () => {
+      jest.useFakeTimers();
+      try {
+        // Request A never answers; a filter change starts B, which loads.
+        mockFetchInboundEmails.mockImplementationOnce(
+          (_filters, options) =>
+            new Promise((_resolve, reject) => {
+              options?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+            }),
+        );
+        renderPage();
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(0);
+        });
+        fireEvent.change(screen.getByPlaceholderText('Filter by sender'), { target: { value: 'acme' } });
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(0);
+        });
+        expect(screen.getByRole('button', { name: /recruiter@acme.com/i })).toBeTruthy();
+
+        await act(async () => {
+          await jest.advanceTimersByTimeAsync(20_000);
+        });
+        expect(screen.queryByText('Loading emails took too long. Click Refresh to try again.')).toBeNull();
+        expect(screen.getByRole('button', { name: /recruiter@acme.com/i })).toBeTruthy();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('a list request that never answers stops with a retry message', async () => {
       jest.useFakeTimers();
       try {

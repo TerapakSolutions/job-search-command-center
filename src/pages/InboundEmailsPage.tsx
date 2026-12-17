@@ -136,9 +136,14 @@ export default function InboundEmailsPage() {
   // reload the whole list.
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
+  // Only the latest list load may update the page: an older one that answers
+  // or times out later must not overwrite it.
+  const listRequestRef = useRef(0);
 
   const loadList = useCallback(async () => {
     if (demoMode) return;
+    const request = ++listRequestRef.current;
+    const isLatest = () => request === listRequestRef.current;
     setLoading(true);
     setError(null);
     // A request that never answers would spin forever: stop it and say so.
@@ -146,6 +151,7 @@ export default function InboundEmailsPage() {
     const timer = window.setTimeout(() => controller.abort(), LIST_TIMEOUT_MS);
     try {
       const result = await fetchInboundEmails(listFilters, { signal: controller.signal });
+      if (!isLatest()) return;
       const selectedId = selectedIdRef.current;
       setEmails(result.items);
       setTotal(result.total);
@@ -161,6 +167,7 @@ export default function InboundEmailsPage() {
         setDetail(null);
       }
     } catch (err) {
+      if (!isLatest()) return;
       setError(
         controller.signal.aborted
           ? LIST_TIMEOUT_MESSAGE
@@ -170,7 +177,7 @@ export default function InboundEmailsPage() {
       );
     } finally {
       window.clearTimeout(timer);
-      setLoading(false);
+      if (isLatest()) setLoading(false);
     }
   }, [demoMode, listFilters, linkedEmailId]);
 
