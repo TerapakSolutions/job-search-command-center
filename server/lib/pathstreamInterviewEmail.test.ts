@@ -52,7 +52,7 @@ describe('Pathstream interview confirmation email', () => {
     const emailId = seedInboundEmail(db, {
       id: 'email-pathstream-interview',
       toEmail: 'seeker@example.com',
-      fromEmail: 'steve@terapak.com',
+      fromEmail: 'jordan@seeker.example',
       subject: 'Fwd: Pathstream | Interview Confirmation for Engineering Manager',
       payload: JSON.stringify({
         TextBody: PATHSTREAM_FORWARDED_BODY,

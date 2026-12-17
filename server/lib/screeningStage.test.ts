@@ -32,7 +32,7 @@ jest.mock('./emailClassificationEngine.js', () => ({
 
 type Db = ReturnType<typeof createTestDb>;
 
-const FORWARDER = 'steve@terapak.com';
+const FORWARDER = 'jordan@seeker.example';
 const APP_ID = 'app-grocer';
 const ROLE = 'Senior Engineering Manager, DC Buying';
 
@@ -77,7 +77,7 @@ function setup(options: {
     toEmail: 'jobinfo@jobs.example',
     subject: options.subject ?? SCREENING_REQUEST_SUBJECT,
     payload: JSON.stringify({
-      FromName: 'Steve Terapak',
+      FromName: 'Jordan Avery',
       TextBody: options.textBody ?? outlookScreeningRequest,
     }),
   });

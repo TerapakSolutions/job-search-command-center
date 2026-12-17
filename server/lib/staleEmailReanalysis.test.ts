@@ -45,7 +45,7 @@ describe('reanalyzing a stale pre-fix email (verification for AC#3)', () => {
     const emailId = seedInboundEmail(db, {
       id: 'email-stale-pathstream',
       toEmail: 'seeker@example.com',
-      fromEmail: 'steve@terapak.com',
+      fromEmail: 'jordan@seeker.example',
       subject: 'Fw: Pathstream | Interview Confirmation for Engineering Manager',
       payload: JSON.stringify({ TextBody: FORWARDED_BODY }),
       receivedAt: '2026-07-02T15:52:00.000Z',

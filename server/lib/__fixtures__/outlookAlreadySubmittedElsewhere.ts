@@ -12,14 +12,14 @@ export const ALREADY_SUBMITTED_SUBJECT =
 
 export const outlookAlreadySubmittedElsewhere = `
 
-Steve Terapak
+Jordan Avery
 555-0100
-terapak.com<https://www.terapak.com>
+seeker.example<https://www.seeker.example>
 
 
 
 ________________________________
-From: Steve Terapak <steve@terapak.com>
+From: Jordan Avery <jordan@seeker.example>
 Sent: Tuesday, November 10, 2026 3:18 PM
 To: Priya Nair <priya.nair@vendortwo.example>
 Subject: RE: Contract Hiring For Solution Architect- Example City, CA (1st Preference) / Other City, CA
@@ -32,12 +32,12 @@ Thanks for reaching out. I've already been submitted to this Example Insurer Sol
 I'm happy to hear about other solution architect or principal-level roles in the Example City area or remote.
 
 Best,
-Steve
+Jordan
 
 ________________________________
 From: Priya Nair <priya.nair@vendortwo.example>
 Sent: Tuesday, 10 November 2026 13:03:52
-To: Steve Terapak <steve@terapak.com>
+To: Jordan Avery <jordan@seeker.example>
 Subject: Contract Hiring For Solution Architect- Example City, CA (1st Preference) / Other City, CA
 
 

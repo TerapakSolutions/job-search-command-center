@@ -16,7 +16,7 @@ import {
 // Rejection.
 const FWD_SUBJECT =
   'FW: Solution Architect !! Location:  Example City !!';
-const FORWARDER = 'steve@terapak.com';
+const FORWARDER = 'jordan@seeker.example';
 
 describe.each([
   ['no note above the top message', outlookOutboundTopNoNote],
@@ -73,15 +73,15 @@ describe('controls: forwards whose top message is not outbound', () => {
     const body = `________________________________
 From: Ravi Kumar <Ravi.Kumar@acmestaffing.example>
 Sent: Tuesday, 10 November 2026 05:49:19
-To: Steve Terapak <steve@terapak.com>
+To: Jordan Avery <jordan@seeker.example>
 Cc: Cc One <cc.one@acmestaffing.example>
 Subject: RE: Solution Architect
 
-Hi Steve,
+Hi Jordan,
 
 Please do share your updated cv as per JD asap
 
-From: Steve Terapak <steve@terapak.com>
+From: Jordan Avery <jordan@seeker.example>
 Sent: Tuesday, November 10, 2026 12:29 AM
 To: Ravi Kumar <Ravi.Kumar@acmestaffing.example>
 Subject: RE: Solution Architect
@@ -96,7 +96,7 @@ Hi Ravi, what is the maximum approved budget?`;
 
   it('an Outlook "Fw:" envelope from the forwarder to the inbox is still unwrapped, not outbound', () => {
     const body = `________________________________
-From: Steve Terapak <steve@terapak.com>
+From: Jordan Avery <jordan@seeker.example>
 Sent: Monday, July 6, 2026 12:22 PM
 To: jobinfo@jobs.terapak.com
 Cc: someone@example.com
@@ -105,10 +105,10 @@ Subject: Fw: Job Application Acknowledgement - Director, Generative AI
 ________________________________
 From: Njoyn Helpdesk <helpdesk@njoyn.com> on behalf of CGI <help.candidate@njoyn.com>
 Sent: Monday, July 6, 2026 12:21 PM
-To: Steve Terapak <steve@terapak.com>
+To: Jordan Avery <jordan@seeker.example>
 Subject: Job Application Acknowledgement - Director, Generative AI
 
-Dear Steve Terapak
+Dear Jordan Avery
 Thank you for your interest in a career with CGI.`;
     const meta = parseForwardedEmail('Fw: Job Application Acknowledgement', FORWARDER, body);
     expect(meta.topMessageFromForwarder).toBe(false);

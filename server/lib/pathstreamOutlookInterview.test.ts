@@ -28,11 +28,11 @@ jest.mock('./emailClassificationEngine.js', () => {
 const REAL_OUTLOOK_TEXTBODY = `________________________________
 From: Jon Hardin <jhardin@pathstream.com>
 Sent: Thursday, July 2, 2026 8:49 AM
-To: Steve Terapak <steve@terapak.com>
+To: Jordan Avery <jordan@seeker.example>
 Subject: Pathstream | Interview Confirmation for Engineering Manager
 
 
-Hi Steve,
+Hi Jordan,
 
 Thank you for sharing your availability for the Engineering Manager position at Pathstream. Your interview is now confirmed for Tuesday July 7, 6:00pm EST - 3:00pm PST with James Peel SVP of Engineering
 
@@ -52,7 +52,7 @@ Jon
 describe('Pathstream Outlook interview confirmation (real email, datetime fix)', () => {
   it('extracts the interview datetime and creates the interview record end-to-end', async () => {
     const db = createTestDb();
-    const userId = seedTestUser(db, { email: 'steve@terapak.com' });
+    const userId = seedTestUser(db, { email: 'jordan@seeker.example' });
     const appId = seedApplication(db, userId, {
       id: 'app-pathstream-em',
       company: 'Pathstream',
@@ -62,8 +62,8 @@ describe('Pathstream Outlook interview confirmation (real email, datetime fix)',
 
     const emailId = seedInboundEmail(db, {
       id: 'email-pathstream-outlook',
-      toEmail: 'steve@terapak.com',
-      fromEmail: 'steve@terapak.com',
+      toEmail: 'jordan@seeker.example',
+      fromEmail: 'jordan@seeker.example',
       subject: 'Fw: Pathstream | Interview Confirmation for Engineering Manager',
       payload: JSON.stringify({ TextBody: REAL_OUTLOOK_TEXTBODY }),
       receivedAt: '2026-07-02T15:52:16.000Z',

@@ -15,7 +15,7 @@ export const outlookScreeningRequest = `
 ________________________________
 From: Alex Rivera <alex.rivera@examplegrocer.example>
 Sent: Tuesday, November 10, 2026 10:33 PM
-To: Steve Terapak <steve@terapak.com>
+To: Jordan Avery <jordan@seeker.example>
 Subject: Example Grocer Interview Request
 
 Stephen,
@@ -41,10 +41,10 @@ export const calendlyScreeningConfirmation = `
 ________________________________
 From: Calendly <notifications@calendly.com>
 Sent: Wednesday, November 11, 2026 9:02 AM
-To: Steve Terapak <steve@terapak.com>
+To: Jordan Avery <jordan@seeker.example>
 Subject: Confirmed: 30 Minute Initial Zoom Screening with Alex Rivera on Thursday, November 12, 2026
 
-Hi Steve,
+Hi Jordan,
 
 A new event has been scheduled.
 
@@ -52,7 +52,7 @@ Event Type:
 30 Minute Initial Zoom Screening
 
 Invitee:
-Steve Terapak
+Jordan Avery
 
 Event Date/Time:
 10:00am - Thursday, November 12, 2026 (Pacific Time - US & Canada)
@@ -63,7 +63,7 @@ This is a Zoom web conference.
 
 /** A hiring-team interview, which should still go to Interviewing. */
 export const hiringManagerInterview = `
-Hi Steve,
+Hi Jordan,
 
 Thanks for your time last week. We'd like to schedule a 45-minute interview with Jane, our VP of Engineering, to go deeper on your leadership experience. Please send a few times that work for you.
 
@@ -82,10 +82,10 @@ export const outlookNextRoundReply = `
 ________________________________
 From: Alex Rivera <alex.rivera@examplegrocer.example>
 Sent: Monday, November 16, 2026 9:12 AM
-To: Steve Terapak <steve@terapak.com>
+To: Jordan Avery <jordan@seeker.example>
 Subject: RE: Example Grocer Interview Request
 
-Hi Steve,
+Hi Jordan,
 
 Great speaking with you! Next step is a 60-minute interview with Sam and Priya from the product team. Please pick a time that works for you.
 
@@ -95,7 +95,7 @@ Alex
 ________________________________
 From: Alex Rivera <alex.rivera@examplegrocer.example>
 Sent: Tuesday, November 10, 2026 10:33 PM
-To: Steve Terapak <steve@terapak.com>
+To: Jordan Avery <jordan@seeker.example>
 Subject: Example Grocer Interview Request
 
 Stephen,

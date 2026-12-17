@@ -17,8 +17,8 @@ const propose = (currentStatus: PipelineStatus, emailText: string, interviewDete
 // A Google Calendar invite created by Calendly: participant names and a
 // generic event name, nothing that says screen or interview.
 const GOOGLE_INVITE =
-  'Invitation: Steve Terapak and Alex Rivera @ Fri Nov 13, 2026 10:15am - 10:45am (MST)\n' +
-  'Steve Terapak and Alex Rivera\nEvent Name\nMeet with Alex\nSent by Google Calendar';
+  'Invitation: Jordan Avery and Alex Rivera @ Fri Nov 13, 2026 10:15am - 10:45am (MST)\n' +
+  'Jordan Avery and Alex Rivera\nEvent Name\nMeet with Alex\nSent by Google Calendar';
 
 describe('a booking with no screen or interview wording', () => {
   it('keeps an application at Recruiter Screen', () => {
@@ -54,7 +54,7 @@ describe('bookings that are interviews', () => {
 
   it('a hiring-manager meeting moves Recruiter Screen to Interviewing', () => {
     expect(
-      propose('recruiter_screen', 'Invitation: Steve Terapak and Jane Doe (hiring manager) @ Fri Nov 20, 2026 1pm'),
+      propose('recruiter_screen', 'Invitation: Jordan Avery and Jane Doe (hiring manager) @ Fri Nov 20, 2026 1pm'),
     ).toBe('interviewing');
   });
 });

@@ -16,7 +16,7 @@ import {
 import { createTestDb, seedApplication, seedInboundEmail, seedTestUser } from './testDb.js';
 
 const saved = { ...process.env };
-const FORWARDER = 'steve@terapak.com';
+const FORWARDER = 'jordan@seeker.example';
 
 // Answers every OpenAI call with a fixed draft and keeps what was sent.
 function mockOpenAi() {
@@ -37,7 +37,7 @@ function mockOpenAi() {
   return prompts;
 }
 
-function payload(textBody: string, fromName = 'Steve Terapak') {
+function payload(textBody: string, fromName = 'Jordan Avery') {
   return JSON.stringify({ TextBody: textBody, FromName: fromName });
 }
 
@@ -100,14 +100,14 @@ describe('aiDraftReplyFromEmail', () => {
     const db = createTestDb();
     const userId = seedTestUser(db, { email: FORWARDER });
     const body = `________________________________
-From: Steve Terapak <steve@terapak.com>
+From: Jordan Avery <jordan@seeker.example>
 Sent: Tuesday, 10 November 2026 07:03:47
 To: Nick Gasparro <nick@afresh.example>
 Subject: Afresh Interview Request
 
 Hi Nick, just checking in on next steps.
 
-Steve`;
+Jordan`;
     const emailId = seedInboundEmail(db, {
       subject: 'Fw: Afresh Interview Request',
       fromEmail: FORWARDER,
@@ -186,10 +186,10 @@ Sam`;
       const body = `________________________________
 From: Nick Gasparro <nick@afresh.example>
 Sent: Tuesday, 10 November 2026 07:03:47
-To: Steve Terapak <steve@terapak.com>
+To: Jordan Avery <jordan@seeker.example>
 Subject: Afresh Interview Request
 
-Hi Steve, are you free for an interview next week?
+Hi Jordan, are you free for an interview next week?
 
 Nick`;
       const emailId = seedInboundEmail(db, {
@@ -261,13 +261,13 @@ Nick, can Sam do Thursday?`;
   it.each([
     ['the inbound address', 'Jobs Inbox <jobinfo@jobs.terapak.com>', null, null],
     ['a name only', 'Nick Gasparro', 'Nick Gasparro', null],
-    ['the user and then Nick', 'Steve <steve@terapak.com>; Nick <nick@afresh.example>', null, 'nick@afresh.example'],
+    ['the user and then Nick', 'Jordan <jordan@seeker.example>; Nick <nick@afresh.example>', null, 'nick@afresh.example'],
   ])('never writes to the user or the inbox when the forwarded To: is %s', async (_label, to, name, email) => {
     const prompts = mockOpenAi();
     const db = createTestDb();
     const userId = seedTestUser(db, { email: FORWARDER });
     const body = `________________________________
-From: Steve Terapak <steve@terapak.com>
+From: Jordan Avery <jordan@seeker.example>
 Sent: Tuesday, 10 November 2026 07:03:47
 To: ${to}
 Subject: Afresh Interview Request
@@ -508,7 +508,7 @@ Hi, just checking in on next steps.`;
       const body = `________________________________
 From: Nick Gasparro <nick@afresh.example>
 Sent: Tuesday, 10 November 2026 22:33:00
-To: Steve Terapak <steve@terapak.com>
+To: Jordan Avery <jordan@seeker.example>
 Subject: Afresh Interview Request
 
 Please book a screen with the Calendly link.`;
@@ -653,7 +653,7 @@ describe('reply addressing for Open in Outlook (#127)', () => {
     const body = `________________________________
 From: Nick Gasparro <nick@afresh.example>
 Sent: Tuesday, 10 November 2026 22:33:00
-To: Steve Terapak <steve@terapak.com>
+To: Jordan Avery <jordan@seeker.example>
 Subject: Afresh Interview Request
 
 Please book a screen.`;
@@ -687,7 +687,7 @@ Please book a screen.`;
     const body = `________________________________
 From: Nick Gasparro <nick@afresh.example, eve@other.example>
 Sent: Tuesday, 10 November 2026 22:33:00
-To: Steve Terapak <steve@terapak.com>
+To: Jordan Avery <jordan@seeker.example>
 Subject: Afresh Interview Request
 
 Please book a screen.`;

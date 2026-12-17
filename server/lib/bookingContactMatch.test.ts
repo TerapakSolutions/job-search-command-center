@@ -63,7 +63,7 @@ function seedContact(db: Db, userId: string, applicationId: string, id: string, 
 // Screen with the recruiter saved as a contact.
 function setup() {
   const db = createTestDb();
-  const userId = seedTestUser(db, { email: 'steve@terapak.com' });
+  const userId = seedTestUser(db, { email: 'jordan@seeker.example' });
   seedApplication(db, userId, {
     id: 'app-grocer',
     company: 'Example Grocer',
@@ -81,10 +81,10 @@ describe('a forwarded calendar invite from the recruiter of one application', ()
     const { db, userId } = setup();
     const id = seedInboundEmail(db, {
       id: 'email-invite',
-      fromEmail: 'steve@terapak.com',
+      fromEmail: 'jordan@seeker.example',
       toEmail: 'jobinfo@jobs.example',
       subject: GOOGLE_INVITE_SUBJECT,
-      payload: JSON.stringify({ FromName: 'Steve Terapak', TextBody: googleCalendarInvite }),
+      payload: JSON.stringify({ FromName: 'Jordan Avery', TextBody: googleCalendarInvite }),
     });
     // An old forward saved you as a contact on another application.
     db.insert(contacts)
@@ -92,8 +92,8 @@ describe('a forwarded calendar invite from the recruiter of one application', ()
         id: 'contact-self',
         userId,
         applicationId: 'app-other',
-        name: 'Steve Terapak',
-        email: 'steve@terapak.com',
+        name: 'Jordan Avery',
+        email: 'jordan@seeker.example',
         createdAt: '2026-11-01T00:00:00.000Z',
         updatedAt: '2026-11-01T00:00:00.000Z',
       })
@@ -132,7 +132,7 @@ describe('matching a booking through a saved contact', () => {
     positionTitle: null,
     recruiterName: GOOGLE_INVITE_RECRUITER,
     classification: 'Scheduling',
-    subject: 'Invitation: Steve Terapak and Alex Rivera @ Fri Nov 13, 2026 10:15am',
+    subject: 'Invitation: Jordan Avery and Alex Rivera @ Fri Nov 13, 2026 10:15am',
     ...overrides,
   });
 
@@ -157,8 +157,8 @@ describe('matching a booking through a saved contact', () => {
         id: 'contact-self',
         userId,
         applicationId: 'app-other',
-        name: 'Steve Terapak',
-        email: 'steve@terapak.com',
+        name: 'Jordan Avery',
+        email: 'jordan@seeker.example',
         createdAt: '2026-11-01T00:00:00.000Z',
         updatedAt: '2026-11-01T00:00:00.000Z',
       })
@@ -166,7 +166,7 @@ describe('matching a booking through a saved contact', () => {
     const result = matchEmailToApplications(
       db,
       userId,
-      input({ ownEmails: ['steve@terapak.com'], ownName: 'Steve Terapak' }),
+      input({ ownEmails: ['jordan@seeker.example'], ownName: 'Jordan Avery' }),
     );
     expect(result.bestMatch?.applicationId).toBe('app-grocer');
   });
@@ -180,7 +180,7 @@ describe('matching a booking through a saved contact', () => {
   it('does not match an unknown name', () => {
     const { db, userId } = setup();
     expect(
-      matchEmailToApplications(db, userId, input({ recruiterName: 'Sam Lee', subject: 'Invitation: Steve and Sam Lee' }))
+      matchEmailToApplications(db, userId, input({ recruiterName: 'Sam Lee', subject: 'Invitation: Jordan and Sam Lee' }))
         .bestMatch,
     ).toBeNull();
   });

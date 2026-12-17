@@ -4,7 +4,7 @@ import { buildReplyDraftPrompt, generateReplyDraft, type ReplyDraftInput } from 
 const saved = { ...process.env };
 
 const input: ReplyDraftInput = {
-  userName: 'Steve Terapak',
+  userName: 'Jordan Avery',
   classification: 'Interview Request',
   recruiterName: 'Nick Gasparro',
   recipientName: 'Nick Gasparro',
@@ -12,7 +12,7 @@ const input: ReplyDraftInput = {
   companyName: 'Afresh',
   positionTitle: 'Engineering Manager',
   subject: 'Afresh Interview Request',
-  textBody: 'Hi Steve, would you be open to an interview next week?',
+  textBody: 'Hi Jordan, would you be open to an interview next week?',
   lastMessageFromUser: false,
 };
 

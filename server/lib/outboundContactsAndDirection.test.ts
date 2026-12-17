@@ -5,7 +5,7 @@ import { createContactFromEmail, hasCompletedAutomationAction } from './emailAut
 import { createTestDb, seedApplication, seedInboundEmail, seedTestUser } from './testDb.js';
 import { outlookOutboundTopNoNote } from './__fixtures__/outlookOutboundTopMessage.js';
 
-const ME = 'steve@terapak.com';
+const ME = 'jordan@seeker.example';
 const SUBJECT = 'FW: Solution Architect !! Location:  Example City !!';
 
 function setup() {
@@ -23,7 +23,7 @@ describe('contacts and communications from emails you wrote', () => {
       fromEmail: ME,
       toEmail: 'jobs@inbound.example',
       subject: 'Fw: next steps',
-      payload: JSON.stringify({ TextBody: 'From: Someone\nSubject: next steps\n\nHi', FromName: 'Steve Terapak' }),
+      payload: JSON.stringify({ TextBody: 'From: Someone\nSubject: next steps\n\nHi', FromName: 'Jordan Avery' }),
       classification: 'Follow-up Required',
       classificationConfidence: 85,
       recruiterName: 'Dana',
@@ -46,7 +46,7 @@ describe('contacts and communications from emails you wrote', () => {
       fromEmail: ME,
       toEmail: 'jobs@inbound.example',
       subject: SUBJECT,
-      payload: JSON.stringify({ TextBody: outlookOutboundTopNoNote, FromName: 'Steve Terapak' }),
+      payload: JSON.stringify({ TextBody: outlookOutboundTopNoNote, FromName: 'Jordan Avery' }),
       classification: 'Agreed to Submission',
       classificationConfidence: 85,
       recruiterName: 'Ravi Kumar',
@@ -74,7 +74,7 @@ describe('contacts and communications from emails you wrote', () => {
       fromEmail: 'ravi.kumar@acmestaffing.example',
       toEmail: ME,
       subject: 'Next steps',
-      payload: JSON.stringify({ TextBody: 'Hi Steve, can we talk tomorrow?', FromName: 'Ravi Kumar' }),
+      payload: JSON.stringify({ TextBody: 'Hi Jordan, can we talk tomorrow?', FromName: 'Ravi Kumar' }),
       classification: 'Follow-up Required',
       classificationConfidence: 85,
       recruiterName: 'Ravi Kumar',

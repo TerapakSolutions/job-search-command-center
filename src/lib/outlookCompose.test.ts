@@ -33,15 +33,15 @@ describe('outlookComposeUrl', () => {
 
   it("adds login_hint for the user's work account so Outlook opens that mailbox", () => {
     const url = new URL(
-      outlookComposeUrl({ to: 'a@b.example', subject: 'Re: x', body: 'Hi', account: 'Steve@Terapak.com' }),
+      outlookComposeUrl({ to: 'a@b.example', subject: 'Re: x', body: 'Hi', account: 'Jordan@Seeker.example' }),
     );
-    expect(url.searchParams.get('login_hint')).toBe('steve@terapak.com');
+    expect(url.searchParams.get('login_hint')).toBe('jordan@seeker.example');
   });
 
   it('encodes a plus address in login_hint', () => {
-    const url = outlookComposeUrl({ to: null, subject: null, body: 'Hi', account: 'steve+jobs@terapak.com' });
-    expect(url).toContain('login_hint=steve%2Bjobs%40terapak.com');
-    expect(new URL(url).searchParams.get('login_hint')).toBe('steve+jobs@terapak.com');
+    const url = outlookComposeUrl({ to: null, subject: null, body: 'Hi', account: 'jordan+jobs@seeker.example' });
+    expect(url).toContain('login_hint=jordan%2Bjobs%40seeker.example');
+    expect(new URL(url).searchParams.get('login_hint')).toBe('jordan+jobs@seeker.example');
   });
 
   it.each([null, undefined, '', '   ', 'me@gmail.com', 'me@outlook.com', 'me@hotmail.com'])(
