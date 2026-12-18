@@ -25,6 +25,8 @@ describe('search signals on the SPA shell and /auth', () => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'search-signals-'));
     fs.mkdirSync(path.join(tmp, 'dist'), { recursive: true });
     fs.writeFileSync(path.join(tmp, 'dist', 'index.html'), '<html><head><title>shell</title></head><body></body></html>');
+    fs.mkdirSync(path.join(tmp, 'dist', 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'dist', 'assets', 'app-abc123.js'), 'console.log(1);');
     process.chdir(tmp);
   });
 
@@ -116,6 +118,15 @@ describe('search signals on the SPA shell and /auth', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
     expect(res.headers.get('cache-control')).toBe('no-cache');
+  });
+
+  // Guard (both #163 reviews): the noindex is for index.html only. A hashed asset keeps
+  // express.static's default caching and gets no X-Robots-Tag.
+  it('a hashed asset gets no X-Robots-Tag and keeps the default caching', async () => {
+    const res = await get('/assets/app-abc123.js');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-robots-tag')).toBeNull();
+    expect(res.headers.get('cache-control')).toBe('public, max-age=0');
   });
 
   it('/auth/google is noindex on its redirect', async () => {
