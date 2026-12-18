@@ -2,7 +2,7 @@
 import http from 'node:http';
 import { createApp } from '../app.js';
 import { communications, dailyBriefings, interviews } from '../db/schema.js';
-import { chatTurnsKey, getAiSpendLedger, pacificDay, registerAiSpendLedger } from '../lib/aiSpend.js';
+import { chatSpendKey, chatTurnsKey, getAiSpendLedger, pacificDay, registerAiSpendLedger } from '../lib/aiSpend.js';
 import { createSessionToken } from '../lib/session.js';
 import { createTestDb, seedApplication, seedInboundEmail, seedTestUser } from '../lib/testDb.js';
 
@@ -110,6 +110,21 @@ describe('who can chat', () => {
     expect(vertex).not.toHaveBeenCalled();
   });
 
+  it('someone not allowed gets the same 403 for any brief id, so they cannot find out which exist', async () => {
+    expect((await ask(undefined, 'other', 'brief-today')).status).toBe(403);
+    expect((await ask(undefined, 'other', 'no-such-brief')).status).toBe(403);
+  });
+
+  it('a text/plain post, which a sibling site could send without a preflight, is refused', async () => {
+    const res = await realFetch(`${baseUrl}/api/daily-briefings/brief-today/chat`, {
+      method: 'POST',
+      headers: { ...headers('owner'), 'Content-Type': 'text/plain' },
+      body: JSON.stringify({ question: 'q' }),
+    });
+    expect(res.status).toBe(400);
+    expect(vertex).not.toHaveBeenCalled();
+  });
+
   it.each([undefined, '', ' , '])('nobody can when CHAT_ALLOWED_EMAILS is %p', async (value) => {
     if (value === undefined) delete process.env.CHAT_ALLOWED_EMAILS;
     else process.env.CHAT_ALLOWED_EMAILS = value;
@@ -148,6 +163,10 @@ describe('which brief, and what is sent', () => {
     db.insert(interviews)
       .values({ id: 'i-1', userId: 'owner', applicationId: 'a-1', scheduledAt: '2026-12-21T18:30:00.000Z', type: 'video', notes: 'SECRET-INTERVIEW-NOTE', location: 'SECRET-LOCATION', createdAt: at, updatedAt: at })
       .run();
+    // Another user's interview, even one pointing at this user's role.
+    db.insert(interviews)
+      .values({ id: 'i-9', userId: 'other', applicationId: 'a-1', scheduledAt: '2026-12-20T18:30:00.000Z', type: 'OTHER-USER-INTERVIEW', createdAt: at, updatedAt: at })
+      .run();
     db.insert(communications)
       .values({ id: 'c-1', userId: 'owner', applicationId: 'a-1', direction: 'inbound', subject: 'SECRET-COMM-SUBJECT', body: 'SECRET-COMM-BODY', occurredAt: at, createdAt: at, updatedAt: at })
       .run();
@@ -160,7 +179,7 @@ describe('which brief, and what is sent', () => {
     expect(user).toContain('Mon, Dec 21, 2026, 10:30 AM Pacific');
     expect(user).toContain("What's my next interview?");
     expect(user).toContain('Earlier a');
-    expect(vertex.mock.calls[0][1].body).not.toMatch(/SECRET|secret-sender|Hello from recruiter|OTHER-USER-CO/);
+    expect(vertex.mock.calls[0][1].body).not.toMatch(/SECRET|secret-sender|Hello from recruiter|OTHER-USER/);
   });
 
   it('tells the AI to name its source, admit gaps, and treat the data as data', async () => {
@@ -210,6 +229,16 @@ describe('when Gemini does not answer', () => {
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ error: 'Chat could not answer. Try again shortly.', code: 'chat_unavailable' });
     expect(turns()).toBe(0);
+  });
+
+  it.each([
+    ['dies after sending', () => vertex.mockRejectedValue(new Error('timed out'))],
+    ['sends an unreadable answer', () => vertex.mockResolvedValue({ ok: true, status: 200, json: async () => { throw new Error('bad json'); } })],
+  ])('a call that %s gives the turn back but stays counted as spend, since it may be billed', async (_name, arrange) => {
+    arrange();
+    expect((await ask()).status).toBe(503);
+    expect(turns()).toBe(0);
+    expect(getAiSpendLedger()!.spentMicros(chatSpendKey(pacificDay(new Date())))).toBeGreaterThan(0);
   });
 
   it('an answer cut off at the limit asks for a narrower question, and uses the turn (it was billed)', async () => {

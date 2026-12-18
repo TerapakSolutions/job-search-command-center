@@ -98,6 +98,58 @@ describe('buildChatContext', () => {
     ]);
   });
 
+  // The email automation copies an interview's UTC date onto the role, so a role normally has both.
+  it.each([
+    ['this morning', '2026-12-18T17:00:00.000Z'],
+    ['yesterday at 5 PM Pacific, which is today in UTC', '2026-12-18T01:00:00.000Z'],
+  ])('does not bring back an interview that happened %s through the date on its role', (_name, scheduledAt) => {
+    const ctx = build(
+      [role({ interviewDate: '2026-12-18' }), role({ id: 'a-2', company: 'Fernhollow', interviewDate: '2026-12-21' })],
+      [interview({ scheduledAt }), interview({ applicationId: 'a-2' })],
+    );
+    expect(ctx.upcomingInterviews).toEqual([
+      { company: 'Fernhollow', role: 'Platform Engineer', type: 'video', when: 'Mon, Dec 21, 2026, 10:30 AM Pacific' },
+    ]);
+  });
+
+  it('still shows a second-round date typed on a role whose first interview is over', () => {
+    const ctx = build([role({ interviewDate: '2026-12-29' })], [interview({ scheduledAt: '2026-12-15T18:00:00.000Z' })]);
+    expect(ctx.upcomingInterviews).toEqual([
+      { company: 'Quillmark', role: 'Platform Engineer', type: 'unknown', when: '2026-12-29 (no time set)' },
+    ]);
+  });
+
+  it.each(['rejected', 'ghosted'])('leaves out an interview for a %s role', (status) => {
+    expect(build([role({ status })], [interview()]).upcomingInterviews).toEqual([]);
+  });
+
+  it('keeps the day of an interview saved without a time, today included, in date order', () => {
+    const ctx = build(
+      [role(), role({ id: 'a-2', company: 'Fernhollow' }), role({ id: 'a-3', company: 'Saltmere', interviewDate: '2026-12-18' })],
+      [interview({ scheduledAt: '2026-12-22' }), interview({ applicationId: 'a-2' }), interview({ scheduledAt: '2026-12-17' })],
+    );
+    expect((ctx.upcomingInterviews as Array<{ company: string; when: string }>).map((i) => `${i.company}: ${i.when}`)).toEqual([
+      'Saltmere: 2026-12-18 (no time set)',
+      'Fernhollow: Mon, Dec 21, 2026, 10:30 AM Pacific',
+      'Quillmark: 2026-12-22 (no time set)',
+    ]);
+  });
+
+  it('lists at most 20 interviews, and the most recently active roles first', () => {
+    const ctx = build(
+      [role({ id: 'old', company: 'Old', updatedAt: '2026-11-01T18:00:00.000Z' }), role()],
+      Array.from({ length: 25 }, () => interview()),
+    );
+    expect(ctx.upcomingInterviews).toHaveLength(20);
+    expect((ctx.activeRoles as Array<{ company: string }>).map((r) => r.company)).toEqual(['Quillmark', 'Old']);
+  });
+
+  it('shortens every free-text field, so one saved value cannot make a call expensive', () => {
+    const huge = 'x'.repeat(100_000);
+    const ctx = build([role({ company: huge, roleTitle: huge, status: huge })], [interview({ type: huge })]);
+    expect(JSON.stringify(ctx).length).toBeLessThan(2_000);
+  });
+
   it('drops targets the user never chose', () => {
     const ctx = build([role()], [], { ...GOALS, goalsSetByUser: false });
     expect(ctx.goalProgress).toMatchObject({ applicationsToday: 1 });
