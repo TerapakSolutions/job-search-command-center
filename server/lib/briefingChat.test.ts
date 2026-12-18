@@ -47,7 +47,9 @@ const role = (over: Partial<ChatRoleRow> = {}): ChatRoleRow => ({
   company: 'Quillmark',
   roleTitle: 'Platform Engineer',
   status: 'interviewing',
+  dateApplied: '2026-12-01',
   interviewDate: null,
+  createdAt: '2026-12-01T18:00:00.000Z',
   updatedAt: '2026-12-10T18:00:00.000Z',
   ...over,
 });
@@ -133,6 +135,36 @@ describe('buildChatContext', () => {
       'Fernhollow: Mon, Dec 21, 2026, 10:30 AM Pacific',
       'Quillmark: 2026-12-22 (no time set)',
     ]);
+  });
+
+  it('lists a timed interview before one with no time on the same day', () => {
+    const ctx = build(
+      [role(), role({ id: 'a-2', company: 'Fernhollow' })],
+      [interview({ scheduledAt: '2026-12-21' }), interview({ applicationId: 'a-2' })],
+    );
+    expect((ctx.upcomingInterviews as Array<{ company: string }>).map((i) => i.company)).toEqual(['Fernhollow', 'Quillmark']);
+  });
+
+  it('keeps an interview record saved as today with no time', () => {
+    expect(build([role()], [interview({ scheduledAt: '2026-12-18' })]).upcomingInterviews).toEqual([
+      { company: 'Quillmark', role: 'Platform Engineer', type: 'video', when: '2026-12-18 (no time set)' },
+    ]);
+  });
+
+  it('treats an offer as an active role', () => {
+    const ctx = build([role({ status: 'offer' })], [interview()]);
+    expect(ctx.activeRoles).toHaveLength(1);
+    expect(ctx.upcomingInterviews).toHaveLength(1);
+  });
+
+  it('works out the pipeline numbers from every role, closed ones included', () => {
+    const closed = Array.from({ length: 10 }, (_, i) => role({ id: `x${i}`, status: 'rejected' }));
+    const ctx = build([role(), ...closed], [interview({ applicationId: 'x0', scheduledAt: '2026-12-05T18:00:00.000Z' })]);
+    expect(ctx.activeRoles).toHaveLength(1);
+    expect(ctx.pipelineNumbers).toMatchObject({
+      rolesByStage: { interviewing: 1, rejected: 10 },
+      responseRate: { applied: 11, reachedScreenOrLater: 2, atLeastPercent: 18, tooFewToJudge: false },
+    });
   });
 
   it('lists at most 20 interviews, and the most recently active roles first', () => {

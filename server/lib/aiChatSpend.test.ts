@@ -109,7 +109,7 @@ describe('chat spend counts toward both caps', () => {
     expect(chatSpent()).toBe(0);
   });
 
-  it('asks for at most 1,024 output tokens and reserves for that, not for 4,096', async () => {
+  it('asks for at most 2,048 output tokens and reserves for that, not for 4,096', async () => {
     let reservedDuringCall = 0;
     fetchMock.mockImplementation(async () => {
       reservedDuringCall = chatSpent();
@@ -117,9 +117,9 @@ describe('chat spend counts toward both caps', () => {
     });
     await call('chat');
     const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
-    expect(body.generationConfig.maxOutputTokens).toBe(1024);
-    // 2 prompt chars → 1 token × 0.75, plus 2 × 1024 × 3.75, rounded up.
-    expect(reservedDuringCall).toBe(7681);
+    expect(body.generationConfig.maxOutputTokens).toBe(2048);
+    // 2 prompt chars → 1 token × 0.75, plus 2 × 2048 × 3.75, rounded up.
+    expect(reservedDuringCall).toBe(15361);
   });
 });
 

@@ -38,7 +38,9 @@ export interface ChatRoleRow {
   company: string;
   roleTitle: string;
   status: string;
+  dateApplied: string | null;
   interviewDate: string | null;
+  createdAt: string;
   updatedAt: string;
 }
 
@@ -210,7 +212,9 @@ export async function answerBriefingChat(
       company: applications.company,
       roleTitle: applications.roleTitle,
       status: applications.status,
+      dateApplied: applications.dateApplied,
       interviewDate: applications.interviewDate,
+      createdAt: applications.createdAt,
       updatedAt: applications.updatedAt,
     })
     .from(applications)
