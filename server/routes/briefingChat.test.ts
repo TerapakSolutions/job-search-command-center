@@ -197,8 +197,12 @@ describe('which brief, and what is sent', () => {
     expect(system).toContain('"My suggestion:"');
     expect(system).toMatch(/what the numbers mean/i);
     expect(system).toMatch(/don't recalculate/i);
-    expect(system).toMatch(/if they differ from the brief, use pipelineNumbers/i);
+    expect(system).toMatch(/only figures and patterns/i);
+    expect(system).toMatch(/causes, explanations and opinions/i);
+    expect(system).toMatch(/don't call a rate high, low or typical/i);
+    expect(system).toMatch(/mention a difference from the brief only when both figures measure the same thing/i);
     expect(system).toMatch(/"at least"/);
+    expect(system).toMatch(/if reachedScreenWithNoAppliedDate is above 0, say how many roles the rate leaves out/i);
     expect(system).toMatch(/too early to call a pattern/i);
     expect(system).toMatch(/two or three next steps/i);
     expect(system).toMatch(/name what's missing/i);

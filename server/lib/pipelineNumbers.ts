@@ -33,7 +33,9 @@ export interface PipelineNumbers {
   responseRate: ResponseRate & { measures: string };
   appliedInLast4Weeks: ResponseRate & { from: string; to: string };
   appliedIn4WeeksBefore: ResponseRate & { from: string; to: string };
-  activeRolesWithNoUpdateFor14Days: Record<string, number>;
+  /** Left out of every rate: nothing shows the user applied. */
+  reachedScreenWithNoAppliedDate: number;
+  noUpdateFor14DaysExcludingOffers: Record<string, number>;
   notRecorded: string[];
 }
 
@@ -44,10 +46,14 @@ function addDays(day: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** The applied date is free text in the API; anything that isn't a date falls back to the day added. */
+/** Both dates on a role are free text in the API. */
+function savedDay(value: string | null): string | undefined {
+  return /^\d{4}-\d{2}-\d{2}/.exec(value ?? '')?.[0];
+}
+
+/** Moving a card to Applied sets no date, so a role without one falls back to the day it was added. */
 function appliedDay(role: PipelineRoleRow): string {
-  const day = /^\d{4}-\d{2}-\d{2}/.exec(role.dateApplied ?? '')?.[0];
-  return day ?? pacificDay(new Date(role.createdAt));
+  return savedDay(role.dateApplied) ?? pacificDay(new Date(role.createdAt));
 }
 
 /** The API stores a stage as free text, so one the app doesn't know is only counted. */
@@ -66,16 +72,20 @@ export function pipelineNumbers(
   now: Date,
 ): PipelineNumbers {
   const interviewed = new Set(interviews.map((interview) => interview.applicationId));
-  const applied = roles.filter((role) => KNOWN_STAGES.has(role.status) && role.status !== 'saved');
+  const reachedScreen = (role: PipelineRoleRow) =>
+    SCREEN_OR_LATER.has(role.status) || interviewed.has(role.id) || savedDay(role.interviewDate) !== undefined;
+  const pastSaved = roles.filter((role) => KNOWN_STAGES.has(role.status) && role.status !== 'saved');
+  // A role made from a recruiter's email starts at a later stage with no applied date. Counting it as
+  // an application that got a response would push the rate above the true one.
+  const notKnownApplied = (role: PipelineRoleRow) => reachedScreen(role) && !savedDay(role.dateApplied);
+  const applied = pastSaved.filter((role) => !notKnownApplied(role));
 
   const rate = (group: PipelineRoleRow[]): ResponseRate => {
-    const reached = group.filter(
-      (role) => SCREEN_OR_LATER.has(role.status) || interviewed.has(role.id) || Boolean(role.interviewDate),
-    ).length;
+    const reached = group.filter(reachedScreen).length;
     return {
       applied: group.length,
       reachedScreenOrLater: reached,
-      atLeastPercent: group.length > 0 ? Math.round((reached / group.length) * 100) : null,
+      atLeastPercent: group.length > 0 ? Math.floor((reached / group.length) * 100) : null,
       tooFewToJudge: group.length < MIN_TO_JUDGE,
     };
   };
@@ -92,13 +102,15 @@ export function pipelineNumbers(
     rolesByStage: countByStage(roles),
     responseRate: {
       measures:
-        'Applied roles that reached a recruiter screen, interview or offer. A minimum: a role closed after only a screen is not counted. The Activity page counts any inbound message as a response, so its rate can differ.',
+        'Applied roles that reached, or have scheduled, a recruiter screen, interview or offer. A minimum: a role closed after only a screen does not count as reached, and roles that reached a screen with no applied date are left out, since a recruiter may have made contact first. The Activity page counts any inbound message as a response, so its rate can differ.',
       ...rate(applied),
     },
     appliedInLast4Weeks: period(recentFrom, today),
     appliedIn4WeeksBefore: period(addDays(recentFrom, -PERIOD_DAYS), addDays(recentFrom, -1)),
-    // The brief's own rule for an inactive role, so the two never disagree.
-    activeRolesWithNoUpdateFor14Days: countByStage(
+    reachedScreenWithNoAppliedDate: pastSaved.filter(notKnownApplied).length,
+    // The brief's own rule for an inactive role. They can differ only in the 14 days after the March
+    // clock change, when the brief is a day late.
+    noUpdateFor14DaysExcludingOffers: countByStage(
       roles.filter(
         (role) => ACTIVE_STATUSES.has(role.status) && pacificDay(new Date(role.updatedAt)) <= quietSince,
       ),
