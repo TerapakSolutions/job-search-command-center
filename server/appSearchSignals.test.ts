@@ -106,6 +106,18 @@ describe('search signals on the SPA shell and /auth', () => {
     expect((await get('/login', m)).status).toBe(404);
   });
 
+  /**
+   * Found by the Opus review of #162; measured live 2026-12-17: GET /index.html answered 200 with
+   * no X-Robots-Tag and no canonical. express.static serves the file by name (index: false only
+   * stops it answering `/`), so Google could index a copy of the shell at its own URL.
+   */
+  it.each(['GET', 'HEAD'])('%s /index.html is noindex', async (m) => {
+    const res = await get('/index.html', m);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-robots-tag')).toBe('noindex');
+    expect(res.headers.get('cache-control')).toBe('no-cache');
+  });
+
   it('/auth/google is noindex on its redirect', async () => {
     const res = await get('/auth/google');
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
