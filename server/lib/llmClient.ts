@@ -26,11 +26,12 @@ function aiProvider(): 'openai' | 'gemini' {
 }
 
 /** Which feature is calling, so each can use its own model. */
-export type LlmPurpose = 'extract' | 'brief';
+export type LlmPurpose = 'extract' | 'brief' | 'chat';
 
 const MODEL_ENV: Record<LlmPurpose, string> = {
   extract: 'LLM_MODEL_EXTRACT',
   brief: 'LLM_MODEL_BRIEF',
+  chat: 'LLM_MODEL_CHAT', // stub
 };
 
 export interface LlmCompletionOptions {
@@ -59,7 +60,7 @@ export class LlmQuotaError extends Error {
     readonly reason: 'insufficient_quota' | 'rate_limited',
     // 'daily_cap' = our own AI_DAILY_BUDGET_USD (resets tomorrow, Pacific);
     // 'provider' = the provider refused (OpenAI's monthly budget, Vertex 402).
-    readonly limit: 'provider' | 'daily_cap' = 'provider',
+    readonly limit: 'provider' | 'daily_cap' | 'chat_cap' = 'provider',
   ) {
     super(`AI paused: ${reason}`);
     this.name = 'LlmQuotaError';
@@ -75,6 +76,10 @@ export function isLlmConfigured(): boolean {
     return readGeminiConfig() !== null && getAiSpendLedger() !== null;
   }
   return Boolean(readApiKey());
+}
+
+export function isChatAvailable(): boolean {
+  return true; // stub
 }
 
 function quotaExceeded(reason: LlmQuotaError['reason'], body: string): LlmQuotaError {

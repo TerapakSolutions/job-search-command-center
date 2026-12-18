@@ -102,7 +102,31 @@ export function pacificDay(at: Date): string {
   return pacificDate.format(at);
 }
 
+/** AI_CHAT_DAILY_BUDGET_USD in micro-dollars. */
+export function chatBudgetMicros(): number {
+  return -1; // stub
+}
+
+/** CHAT_DAILY_TURNS_PER_USER. */
+export function chatTurnsPerDay(): number {
+  return -1; // stub
+}
+
+export function chatSpendKey(day: string): string {
+  return `${day}:chat`;
+}
+
+export function chatTurnsKey(day: string, userId: string): string {
+  return `${day}:chat:${userId}`;
+}
+
 export interface AiSpendLedger {
+  /** Reserve on every row or on none; returns the key of the first full row, or null. */
+  reserveAll(rows: Array<{ day: string; micros: number; capMicros: number }>): string | null;
+  /** Count one chat turn if the row is under `cap`. False = at the limit. */
+  takeTurn(key: string, cap: number): boolean;
+  returnTurn(key: string): void;
+  turnsTaken(key: string): number;
   /** Atomically add `micros` to the day if it is still under `capMicros`. False = at the cap. */
   reserve(day: string, micros: number, capMicros: number): boolean;
   /** Adjust the day by `deltaMicros` (negative to refund) and add the call's tokens. */
@@ -135,6 +159,16 @@ function sqliteLedger(sqlite: BetterSqlite3.Database): AiSpendLedger {
       if (capMicros <= 0) return false;
       const res = reserveStmt.run({ day, micros, cap: capMicros, now: new Date().toISOString() });
       return res.changes === 1;
+    },
+    reserveAll() {
+      return null; // stub
+    },
+    takeTurn() {
+      return true; // stub
+    },
+    returnTurn() {}, // stub
+    turnsTaken() {
+      return -1; // stub
     },
     settle(day, deltaMicros, usage) {
       settleStmt.run({ day, delta: deltaMicros, ...usage, now: new Date().toISOString() });

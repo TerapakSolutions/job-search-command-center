@@ -1,0 +1,152 @@
+/** @jest-environment node */
+import { buildChatContext, parseChatRequest, type ChatInterviewRow, type ChatRoleRow } from './briefingChat.js';
+import type { BriefingGoalProgress, DailyBriefingRecord } from './briefingTypes.js';
+import { parseBriefingData } from './briefingTypes.js';
+
+// Invented people and companies throughout.
+const NOW = new Date('2026-12-18T20:00:00Z'); // Friday 12:00 PST
+
+const GOALS: BriefingGoalProgress = {
+  applicationsToday: 1,
+  applicationsThisWeek: 4,
+  applicationsThisMonth: 9,
+  currentStreak: 2,
+  longestStreak: 5,
+  dailyGoal: 3,
+  weeklyGoal: 15,
+  monthlyGoal: 60,
+  dailyMet: false,
+  weeklyMet: false,
+  monthlyMet: false,
+  goalMessages: ['Two to go today'],
+  goalsSetByUser: true,
+};
+
+function brief(goalProgress: BriefingGoalProgress = GOALS): DailyBriefingRecord {
+  return {
+    id: 'brief-1',
+    userId: 'u-1',
+    briefingDate: '2026-12-18',
+    aiSummary: 'Prepare for the Quillmark interview.',
+    data: {
+      ...parseBriefingData('not json'),
+      goalProgress,
+      newRecruiterEmails: [
+        { id: 'e-1', subject: 'SECRET-SUBJECT', fromEmail: 'secret-sender@example.test', receivedAt: NOW.toISOString(), source: 'inbound_email' },
+      ],
+    },
+    status: 'completed',
+    emailSentAt: null,
+    createdAt: NOW.toISOString(),
+    updatedAt: NOW.toISOString(),
+  };
+}
+
+const role = (over: Partial<ChatRoleRow> = {}): ChatRoleRow => ({
+  id: 'a-1',
+  company: 'Quillmark',
+  roleTitle: 'Platform Engineer',
+  status: 'interviewing',
+  interviewDate: null,
+  updatedAt: '2026-12-10T18:00:00.000Z',
+  ...over,
+});
+const interview = (over: Partial<ChatInterviewRow> = {}): ChatInterviewRow => ({
+  applicationId: 'a-1',
+  scheduledAt: '2026-12-21T18:30:00.000Z',
+  type: 'video',
+  ...over,
+});
+const build = (roles: ChatRoleRow[], interviews: ChatInterviewRow[], goals?: BriefingGoalProgress) =>
+  buildChatContext({ briefing: brief(goals), roles, interviews, now: NOW });
+
+describe('buildChatContext', () => {
+  it('carries the brief, the goal numbers and the active roles', () => {
+    const ctx = build([role()], []);
+    expect(ctx.brief).toEqual({ date: '2026-12-18', text: 'Prepare for the Quillmark interview.' });
+    expect(ctx.goalProgress).toMatchObject({ applicationsToday: 1, dailyGoal: 3, currentStreak: 2 });
+    expect(ctx.activeRoles).toEqual([
+      { company: 'Quillmark', role: 'Platform Engineer', status: 'interviewing', lastActivity: '2026-12-10' },
+    ]);
+    expect(String(ctx.now)).toContain('Friday, December 18, 2026');
+  });
+
+  it('leaves out rejected and ghosted roles', () => {
+    const ctx = build([role({ id: 'x', status: 'rejected' }), role({ id: 'y', status: 'ghosted' })], []);
+    expect(ctx.activeRoles).toEqual([]);
+  });
+
+  it('lists interviews still ahead, soonest first, in Pacific time; one earlier today is gone', () => {
+    const ctx = build(
+      [role(), role({ id: 'a-2', company: 'Fernhollow', roleTitle: 'SRE' })],
+      [
+        interview({ scheduledAt: '2027-01-20T18:00:00.000Z' }), // beyond the brief's 14-day window
+        interview({ applicationId: 'a-2', scheduledAt: '2026-12-21T18:30:00.000Z', type: 'phone' }),
+        interview({ scheduledAt: '2026-12-18T17:00:00.000Z' }), // 9:00 this morning
+      ],
+    );
+    expect(ctx.upcomingInterviews).toEqual([
+      { company: 'Fernhollow', role: 'SRE', type: 'phone', when: 'Mon, Dec 21, 2026, 10:30 AM Pacific' },
+      { company: 'Quillmark', role: 'Platform Engineer', type: 'video', when: 'Wed, Jan 20, 2027, 10:00 AM Pacific' },
+    ]);
+  });
+
+  it('includes a role\'s interview date when no interview is scheduled for it', () => {
+    const ctx = build([role({ interviewDate: '2026-12-22' }), role({ id: 'old', interviewDate: '2026-12-01' })], []);
+    expect(ctx.upcomingInterviews).toEqual([
+      { company: 'Quillmark', role: 'Platform Engineer', type: 'unknown', when: '2026-12-22 (no time set)' },
+    ]);
+  });
+
+  it('drops targets the user never chose', () => {
+    const ctx = build([role()], [], { ...GOALS, goalsSetByUser: false });
+    expect(ctx.goalProgress).toMatchObject({ applicationsToday: 1 });
+    expect(JSON.stringify(ctx.goalProgress)).not.toMatch(/dailyGoal|weeklyGoal|monthlyGoal|Met/);
+  });
+
+  it('sends no email subjects or senders from the brief data', () => {
+    const text = JSON.stringify(build([role()], [interview()]));
+    expect(text).toContain('Quillmark'); // CONTROL: the context really was built
+    expect(text).not.toContain('SECRET-SUBJECT');
+    expect(text).not.toContain('secret-sender');
+  });
+
+  it('caps a huge pipeline and says how many roles were left out', () => {
+    const many = Array.from({ length: 130 }, (_, i) => role({ id: `r${i}`, company: 'C'.repeat(500) }));
+    const ctx = build(many, []);
+    expect((ctx.activeRoles as unknown[]).length).toBe(100);
+    expect(ctx.activeRolesNotShown).toBe(30);
+    expect(JSON.stringify(ctx).length).toBeLessThan(30_000);
+  });
+});
+
+describe('parseChatRequest', () => {
+  const turn = (n: number) => ({ question: `q${n}`, answer: `a${n}` });
+
+  it('accepts a question with no history', () => {
+    expect(parseChatRequest({ question: '  What next?  ' })).toEqual({ question: 'What next?', history: [] });
+  });
+
+  it('keeps the last 6 turns', () => {
+    const parsed = parseChatRequest({ question: 'q', history: [1, 2, 3, 4, 5, 6, 7, 8].map(turn) });
+    expect(parsed?.history).toEqual([3, 4, 5, 6, 7, 8].map(turn));
+  });
+
+  it('shortens long past answers, so the client cannot set the prompt size', () => {
+    const parsed = parseChatRequest({ question: 'q', history: [{ question: 'q', answer: 'x'.repeat(50_000) }] });
+    expect(parsed?.history[0].answer).toHaveLength(2000);
+  });
+
+  it.each([
+    ['no body', undefined],
+    ['no question', {}],
+    ['a blank question', { question: '   ' }],
+    ['a question that is not text', { question: 5 }],
+    ['a question over 500 characters', { question: 'x'.repeat(501) }],
+    ['history that is not a list', { question: 'q', history: 'hi' }],
+    ['a malformed turn', { question: 'q', history: [{ question: 'q' }] }],
+    ['a past question over 500 characters', { question: 'q', history: [{ question: 'x'.repeat(501), answer: 'a' }] }],
+  ])('rejects %s', (_name, body) => {
+    expect(parseChatRequest(body)).toBeNull();
+  });
+});
