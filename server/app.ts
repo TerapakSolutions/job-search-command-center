@@ -91,6 +91,8 @@ export function createApp(db: Db) {
       setHeaders: (res, filePath) => {
         if (path.basename(filePath) === 'index.html') {
           res.setHeader('Cache-Control', 'no-cache');
+          // Served by name at /index.html: a copy of the shell, never a page to index (2026-12-17).
+          res.setHeader('X-Robots-Tag', 'noindex');
         }
       },
     }),
