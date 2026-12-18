@@ -28,7 +28,7 @@ export const GEMINI_MAX_OUTPUT_TOKENS = 4096;
  * Chat answers. Hidden thinking counts toward this limit and a cut-off answer is
  * discarded, so it leaves room for both; the prompt asks for a short answer.
  */
-export const GEMINI_CHAT_MAX_OUTPUT_TOKENS = 1024;
+export const GEMINI_CHAT_MAX_OUTPUT_TOKENS = 2048;
 
 export interface GeminiConfig {
   project: string;

@@ -19,7 +19,7 @@ import {
 } from './inboundEmailService.js';
 import { awaitingReplyAfterFollowUp, followedUpAtByContact } from './followUpState.js';
 
-const ACTIVE_STATUSES = new Set([
+export const ACTIVE_STATUSES = new Set([
   'saved',
   'applied',
   'recruiter_screen',
@@ -27,7 +27,7 @@ const ACTIVE_STATUSES = new Set([
   'final_round',
 ]);
 
-const INACTIVE_DAYS = 14;
+export const INACTIVE_DAYS = 14;
 const OVERNIGHT_HOURS = 12;
 const RECRUITER_CLASSIFICATIONS = new Set([
   'Recruiter Outreach',
