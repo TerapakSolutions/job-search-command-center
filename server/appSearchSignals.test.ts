@@ -82,12 +82,12 @@ describe('search signals on the SPA shell and /auth', () => {
 
   /**
    * Measured live 2026-12-17: `curl -I` on /login, /privacy and / answered 404 while GET answered
-   * 200. The shell handler skipped every method but GET (since the first commit, 65cd2da), so HEAD
+   * 200. The shell handler skipped every method but GET (since 65cd2da, where the check first appears), so HEAD
    * fell through to Express's 404. Google indexes with GET; `curl -I` and link checkers send HEAD.
    *
-   * Compared header by header with a GET of the same path (Date aside). Node's fetch never reads a
-   * HEAD body, so an empty-body assertion could not fail; equal Content-Length proves the headers
-   * describe the same page.
+   * Compared header by header with a GET of the same path (Date aside). Node's HTTP server never
+   * sends a body on HEAD (and fetch never reads one), so an empty-body assertion could not fail;
+   * equal Content-Length proves the headers describe the same page.
    */
   const COMPARED = ['link', 'x-robots-tag', 'cache-control', 'content-type', 'content-length', 'etag'];
 
@@ -99,7 +99,10 @@ describe('search signals on the SPA shell and /auth', () => {
     expect(head.headers.get('content-length')).not.toBeNull();
   });
 
-  it.each(['/assets/missing.js', '/foo.png'])('HEAD %s (a missing file) is still 404, like GET', async (p) => {
+  // '/assets/missing' has no extension, so only the `/assets/` rule can 404 it: '/assets/missing.js'
+  // is caught first by the extension rule, and deleting the `/assets/` rule would go unnoticed
+  // (Fable re-review of #162). Without the rule it would get the shell, 200.
+  it.each(['/assets/missing.js', '/assets/missing', '/foo.png'])('HEAD %s (a missing file) is still 404, like GET', async (p) => {
     expect((await get(p, 'HEAD')).status).toBe(404);
     expect((await get(p)).status).toBe(404);
   });
