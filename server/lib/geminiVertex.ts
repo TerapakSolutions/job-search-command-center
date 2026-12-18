@@ -24,6 +24,11 @@ const DEFAULT_LOCATION = 'global';
  * tokens are billed; this is a ceiling, not a spend.
  */
 export const GEMINI_MAX_OUTPUT_TOKENS = 4096;
+/**
+ * Chat answers. Hidden thinking counts toward this limit and a cut-off answer is
+ * discarded, so it leaves room for both; the prompt asks for a short answer.
+ */
+export const GEMINI_CHAT_MAX_OUTPUT_TOKENS = 1024;
 
 export interface GeminiConfig {
   project: string;
@@ -79,6 +84,7 @@ export function buildGeminiRequestBody(options: {
   systemPrompt: string;
   userPrompt: string;
   json: boolean;
+  maxOutputTokens?: number;
 }): Record<string, unknown> {
   return {
     systemInstruction: { parts: [{ text: options.systemPrompt }] },
@@ -87,7 +93,7 @@ export function buildGeminiRequestBody(options: {
     generationConfig: {
       // No temperature: Google's gemini-3.8-flash guide says sampling
       // parameters are ignored by the backend and should be removed.
-      maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
+      maxOutputTokens: options.maxOutputTokens ?? GEMINI_MAX_OUTPUT_TOKENS,
       ...(options.json ? { responseMimeType: 'application/json' } : {}),
       // Vertex REST enum ThinkingLevel. 3.8-flash defaults to MEDIUM and
       // rejects MINIMAL; thinkingBudget is deprecated for Gemini 3.

@@ -1,0 +1,134 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { askAboutBrief, fetchChatAccess, type ChatTurn } from '../api/briefingChatClient';
+import { ApiError } from '../api/http';
+import type { DailyBriefing } from '../types/dailyBriefing';
+
+const HISTORY_TURNS = 6;
+const MAX_QUESTION_CHARS = 500;
+
+// http.ts gives every 429 and 5xx one generic message, so chat reads its own code.
+const MESSAGES: Record<string, string> = {
+  chat_paused: 'Chat is paused until tomorrow (daily limit reached).',
+  chat_unavailable: 'Chat could not answer. Try again shortly.',
+  chat_no_answer: "Chat didn't get a complete answer. Try a narrower question.",
+};
+
+function errorText(err: unknown): string {
+  if (!(err instanceof ApiError)) return MESSAGES.chat_unavailable;
+  try {
+    const { code } = JSON.parse(err.body) as { code?: string };
+    if (code && MESSAGES[code]) return MESSAGES[code];
+  } catch {
+    // Not our JSON: use the client's own message.
+  }
+  return err.message;
+}
+
+export default function BriefingChat({ briefing }: { briefing: DailyBriefing }) {
+  const [enabled, setEnabled] = useState(false);
+  const [turns, setTurns] = useState<ChatTurn[]>([]);
+  const [draft, setDraft] = useState('');
+  const [asking, setAsking] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let current = true;
+    fetchChatAccess().then(
+      (allowed) => {
+        if (current && allowed) setEnabled(true);
+      },
+      () => {}, // can't tell: stay hidden
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  if (!enabled) return null;
+
+  const goalMessages = new Set(briefing.data.goalProgress?.goalMessages ?? []);
+  const actions = briefing.data.recommendations.filter((rec) => !goalMessages.has(rec)).slice(0, 3);
+
+  const ask = async (text: string) => {
+    const question = text.trim().slice(0, MAX_QUESTION_CHARS);
+    if (!question || asking) return;
+    setAsking(question);
+    setError(null);
+    try {
+      const answer = await askAboutBrief(briefing.id, question, turns.slice(-HISTORY_TURNS));
+      setTurns((past) => [...past, { question, answer }]);
+      setDraft('');
+    } catch (err) {
+      setError(errorText(err));
+      setDraft(question);
+    } finally {
+      setAsking(null);
+    }
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void ask(draft);
+  };
+
+  return (
+    <div className="bg-white/80 rounded-lg p-4 space-y-3 text-sm text-gray-800">
+      <h4 className="font-medium text-indigo-900">Ask about this brief</h4>
+      <p role="note" className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        <strong>AI guidance, not advice to rely on.</strong> Answers are based only on your brief and
+        pipeline data, and can be wrong. Check important details before you act.
+      </p>
+
+      {actions.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {actions.map((action) => (
+            <button
+              key={action}
+              type="button"
+              disabled={asking !== null}
+              onClick={() => void ask(`How should I approach this: ${action}`)}
+              className="rounded-full border border-indigo-200 bg-white px-3 py-1 text-left text-xs text-indigo-800 hover:bg-indigo-50 disabled:opacity-60"
+            >
+              {action}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div aria-live="polite" className="space-y-3">
+        {turns.map((turn, index) => (
+          <div key={index} className="space-y-1">
+            <p className="font-medium">{turn.question}</p>
+            <p className="whitespace-pre-wrap">{turn.answer}</p>
+          </div>
+        ))}
+        {asking && <p className="text-gray-500">Thinking about “{asking}”…</p>}
+      </div>
+
+      {error && (
+        <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-red-700">
+          {error}
+        </p>
+      )}
+
+      <form onSubmit={submit} className="flex gap-2">
+        <input
+          type="text"
+          aria-label="Your question"
+          value={draft}
+          maxLength={MAX_QUESTION_CHARS}
+          onChange={(event) => setDraft(event.target.value)}
+          placeholder="What should I prepare first?"
+          className="min-w-0 flex-1 rounded-lg border border-indigo-200 px-3 py-1.5"
+        />
+        <button
+          type="submit"
+          disabled={asking !== null || !draft.trim()}
+          className="rounded-lg bg-indigo-600 px-3 py-1.5 text-white hover:bg-indigo-700 disabled:opacity-60"
+        >
+          Send
+        </button>
+      </form>
+    </div>
+  );
+}

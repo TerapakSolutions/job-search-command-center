@@ -352,7 +352,7 @@ export const feedback = sqliteTable(
   (table) => [index('feedback_user_created_idx').on(table.userId, table.createdAt)],
 );
 
-/** Daily AI spend (Gemini path), one row per Pacific day, in micro-dollars. See server/lib/aiSpend.ts. */
+/** Daily AI spend (Gemini path), one row per Pacific day plus chat rows, in micro-dollars. See server/lib/aiSpend.ts. */
 export const aiSpendDaily = sqliteTable('ai_spend_daily', {
   day: text('day').primaryKey(),
   costMicros: integer('cost_micros').notNull().default(0),
