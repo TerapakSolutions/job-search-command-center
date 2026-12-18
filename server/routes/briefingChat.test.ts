@@ -216,7 +216,7 @@ describe('when Gemini does not answer', () => {
     vertex.mockResolvedValue(vertexOk('Half an ans', 'MAX_TOKENS'));
     const res = await ask();
     expect(res.status).toBe(503);
-    expect((await res.json()).code).toBe('chat_too_long');
+    expect((await res.json()).code).toBe('chat_no_answer');
     expect(turns()).toBe(1);
   });
 });

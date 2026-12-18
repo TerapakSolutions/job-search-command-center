@@ -336,6 +336,11 @@ VERTEX_LOCATION=global            # optional, default global (gemini-3.8-flash i
 GEMINI_MODEL=gemini-3.8-flash     # optional
 AI_DAILY_BUDGET_USD=1.00          # optional Gemini daily spend cap (Pacific day); unset/0/invalid = 1.00
 
+# Chat on the daily brief (Gemini only)
+CHAT_ALLOWED_EMAILS=you@example.com   # comma-separated; unset = nobody can chat
+AI_CHAT_DAILY_BUDGET_USD=0.25     # optional chat-only daily cap, also counted in AI_DAILY_BUDGET_USD
+CHAT_DAILY_TURNS_PER_USER=50      # optional questions per user per Pacific day
+
 # Scheduling
 DAILY_BRIEFING_AUTO_SCHEDULE=true  # set false to disable in-process scheduler
 DAILY_BRIEFING_HOUR=6

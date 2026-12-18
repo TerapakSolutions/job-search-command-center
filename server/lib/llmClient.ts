@@ -1,5 +1,7 @@
 import {
   callCostMicros,
+  chatBudgetMicros,
+  chatSpendKey,
   dailyBudgetMicros,
   estimateCallCostMicros,
   getAiSpendLedger,
@@ -7,6 +9,7 @@ import {
   type GeminiUsage,
 } from './aiSpend.js';
 import {
+  GEMINI_CHAT_MAX_OUTPUT_TOKENS,
   GEMINI_MAX_OUTPUT_TOKENS,
   type GeminiResponse,
   buildGeminiRequestBody,
@@ -28,10 +31,10 @@ function aiProvider(): 'openai' | 'gemini' {
 /** Which feature is calling, so each can use its own model. */
 export type LlmPurpose = 'extract' | 'brief' | 'chat';
 
-const MODEL_ENV: Record<LlmPurpose, string> = {
+// Chat has no entry: it never runs on OpenAI, which has no spend cap here.
+const MODEL_ENV: Record<Exclude<LlmPurpose, 'chat'>, string> = {
   extract: 'LLM_MODEL_EXTRACT',
   brief: 'LLM_MODEL_BRIEF',
-  chat: 'LLM_MODEL_CHAT', // stub
 };
 
 export interface LlmCompletionOptions {
@@ -59,6 +62,7 @@ export class LlmQuotaError extends Error {
   constructor(
     readonly reason: 'insufficient_quota' | 'rate_limited',
     // 'daily_cap' = our own AI_DAILY_BUDGET_USD (resets tomorrow, Pacific);
+    // 'chat_cap' = AI_CHAT_DAILY_BUDGET_USD (chat only, same reset);
     // 'provider' = the provider refused (OpenAI's monthly budget, Vertex 402).
     readonly limit: 'provider' | 'daily_cap' | 'chat_cap' = 'provider',
   ) {
@@ -78,8 +82,9 @@ export function isLlmConfigured(): boolean {
   return Boolean(readApiKey());
 }
 
+/** Chat needs the capped Gemini path; OpenAI has no cap here, so chat stays off on it. */
 export function isChatAvailable(): boolean {
-  return true; // stub
+  return aiProvider() === 'gemini' && isLlmConfigured();
 }
 
 function quotaExceeded(reason: LlmQuotaError['reason'], body: string): LlmQuotaError {
@@ -92,6 +97,11 @@ function quotaExceeded(reason: LlmQuotaError['reason'], body: string): LlmQuotaE
 
 // One warning per Pacific day (per process) when the daily budget trips.
 let budgetWarnedDay: string | null = null;
+let chatWarnedDay: string | null = null;
+
+function maxOutputTokens(purpose: LlmPurpose): number {
+  return purpose === 'chat' ? GEMINI_CHAT_MAX_OUTPUT_TOKENS : GEMINI_MAX_OUTPUT_TOKENS;
+}
 
 /**
  * At most this many Gemini calls in flight; the rest wait in FIFO order, none
@@ -152,11 +162,28 @@ async function reserveAndCallGemini(
   const budget = dailyBudgetMicros();
   const reserved = estimateCallCostMicros(
     options.systemPrompt.length + options.userPrompt.length,
-    GEMINI_MAX_OUTPUT_TOKENS,
+    maxOutputTokens(options.purpose),
     config.model,
     now,
   );
-  if (!ledger.reserve(day, reserved, budget)) {
+  // Chat counts toward its own cap and the daily one; every other call, only the daily one.
+  const rows = [{ day, micros: reserved, capMicros: budget }];
+  if (options.purpose === 'chat') {
+    rows.unshift({ day: chatSpendKey(day), micros: reserved, capMicros: chatBudgetMicros() });
+  }
+  const settleRows = (delta: number, usage: { calls: number; inputTokens: number; outputTokens: number }) => {
+    for (const row of rows) ledger.settle(row.day, delta, usage);
+  };
+
+  const fullRow = ledger.reserveAll(rows);
+  if (fullRow === chatSpendKey(day)) {
+    if (chatWarnedDay !== day) {
+      chatWarnedDay = day;
+      console.warn(`[llm] Chat paused: daily chat budget reached for ${day} (Pacific)`);
+    }
+    throw new LlmQuotaError('insufficient_quota', 'chat_cap');
+  }
+  if (fullRow !== null) {
     if (budgetWarnedDay !== day) {
       budgetWarnedDay = day;
       const usd = (budget / 1_000_000).toFixed(2);
@@ -181,7 +208,7 @@ async function reserveAndCallGemini(
       billed: (usage) => {
         phase = 'billed';
         const actual = callCostMicros(usage, config.model, now, reserved);
-        ledger.settle(day, actual - reserved, {
+        settleRows(actual - reserved, {
           calls: 1,
           inputTokens: usage?.promptTokenCount ?? 0,
           outputTokens: (usage?.candidatesTokenCount ?? 0) + (usage?.thoughtsTokenCount ?? 0),
@@ -190,7 +217,7 @@ async function reserveAndCallGemini(
     });
   } finally {
     if (phase === 'not_sent' || phase === 'answered_error') {
-      ledger.settle(day, -reserved, { calls: 0, inputTokens: 0, outputTokens: 0 });
+      settleRows(-reserved, { calls: 0, inputTokens: 0, outputTokens: 0 });
     }
   }
 }
@@ -220,6 +247,7 @@ async function callGemini(
         systemPrompt: options.systemPrompt,
         userPrompt: options.userPrompt,
         json: options.responseFormat === 'json_object',
+        maxOutputTokens: maxOutputTokens(options.purpose),
       }),
     ),
   });
@@ -253,6 +281,9 @@ export async function generateLlmCompletion(
 ): Promise<string | null> {
   if (aiProvider() === 'gemini') {
     return generateGeminiCompletion(options);
+  }
+  if (options.purpose === 'chat') {
+    return null; // no spend cap on OpenAI
   }
 
   const apiKey = readApiKey();

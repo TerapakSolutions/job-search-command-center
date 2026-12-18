@@ -18,6 +18,7 @@ import { fetchJobSearchGoals } from '../api/activityClient';
 import { useJobSearchStore } from '../store/useJobSearchStore';
 import { computeLocalActivityMetrics, firstPeriodGoals } from '../lib/activityMetrics';
 import { DEFAULT_JOB_SEARCH_GOALS, type JobSearchGoals } from '../types/activity';
+import BriefingChat from './BriefingChat';
 import ContactLine from './ContactLine';
 
 const TERMINAL_STATUSES = new Set(['rejected', 'ghosted']);
@@ -299,6 +300,11 @@ export default function DailyBriefingPanel() {
               <span className="font-medium">Since last brief: </span>
               {briefing.data.changesSincePrevious.join(' · ')}
             </div>
+          )}
+
+          {/* Past briefs get no chat; the key clears the conversation when a new day's brief arrives. */}
+          {(history.length === 0 || history[0].id === briefing.id) && (
+            <BriefingChat key={briefing.id} briefing={briefing} />
           )}
         </>
       )}

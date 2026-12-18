@@ -97,7 +97,7 @@ it('cannot send twice while waiting, or send a blank question', async () => {
 it.each([
   [429, 'chat_paused', 'Chat is paused until tomorrow (daily limit reached).'],
   [503, 'chat_unavailable', 'Chat could not answer. Try again shortly.'],
-  [503, 'chat_too_long', 'That answer ran too long. Try a narrower question.'],
+  [503, 'chat_no_answer', "Chat didn't get a complete answer. Try a narrower question."],
 ])('a %i %s says so and keeps the question', async (status, code, text) => {
   mockAsk.mockRejectedValue(new ApiError(status, JSON.stringify({ code }), 'generic'));
   await open();

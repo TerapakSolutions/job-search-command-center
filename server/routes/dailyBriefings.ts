@@ -1,5 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import type { Db } from '../db/index.js';
+import { answerBriefingChat, isChatAllowed, parseChatRequest } from '../lib/briefingChat.js';
+import { isChatAvailable } from '../lib/llmClient.js';
 import {
   generateDailyBriefingForUser,
   generateDailyBriefingsForAllUsers,
@@ -13,6 +15,8 @@ function parseLimit(value: unknown, defaultLimit = 30): number {
   if (!Number.isInteger(n) || n < 1) return defaultLimit;
   return Math.min(n, 100);
 }
+
+const CHAT_UNAVAILABLE = { error: 'Chat could not answer. Try again shortly.', code: 'chat_unavailable' };
 
 export function dailyBriefingsRouter(db: Db): Router {
   const router = Router();
@@ -33,6 +37,11 @@ export function dailyBriefingsRouter(db: Db): Router {
     res.json(listBriefings(db, userId, limit));
   });
 
+  // Before '/:id', which would read "chat-access" as a brief id.
+  router.get('/chat-access', (req: Request, res: Response) => {
+    res.json({ enabled: isChatAvailable() && isChatAllowed(db, req.userId!) });
+  });
+
   router.get('/:id', (req: Request, res: Response) => {
     const userId = req.userId!;
     const id = String(req.params.id);
@@ -42,6 +51,50 @@ export function dailyBriefingsRouter(db: Db): Router {
       return;
     }
     res.json(briefing);
+  });
+
+  router.post('/:id/chat', async (req: Request, res: Response) => {
+    const userId = req.userId!;
+    if (!isChatAllowed(db, userId)) {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+    if (!isChatAvailable()) {
+      res.status(503).json(CHAT_UNAVAILABLE);
+      return;
+    }
+    const briefing = getBriefingById(db, userId, String(req.params.id));
+    if (!briefing) {
+      res.status(404).json({ error: 'Not found' });
+      return;
+    }
+    if (getLatestBriefing(db, userId)?.id !== briefing.id) {
+      res.status(409).json({ error: 'Chat works on the latest brief only.' });
+      return;
+    }
+    const request = parseChatRequest(req.body);
+    if (!request) {
+      res.status(400).json({ error: 'Ask a question of up to 500 characters.' });
+      return;
+    }
+
+    try {
+      const result = await answerBriefingChat(db, userId, briefing, request);
+      switch (result.outcome) {
+        case 'answered':
+          res.json({ answer: result.answer });
+          return;
+        case 'paused':
+          res.status(429).json({ error: 'Chat is paused until tomorrow.', code: 'chat_paused' });
+          return;
+        case 'no_answer':
+          res.status(503).json({ error: "Chat didn't get a complete answer.", code: 'chat_no_answer' });
+          return;
+      }
+    } catch (err) {
+      console.error('[briefing-chat] Gemini call failed', err);
+      res.status(503).json(CHAT_UNAVAILABLE);
+    }
   });
 
   router.post('/generate', async (req: Request, res: Response) => {
