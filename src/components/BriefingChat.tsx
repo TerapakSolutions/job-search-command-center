@@ -11,6 +11,7 @@ import type { DailyBriefing } from '../types/dailyBriefing';
 
 const HISTORY_TURNS = 6;
 const MAX_QUESTION_CHARS = 500;
+const STARTER_QUESTIONS = ["What's my next interview?", 'How do you feel about the market signals?'];
 
 // http.ts gives every 429 and 5xx one generic message, so chat reads its own code.
 const MESSAGES: Record<string, string> = {
@@ -84,6 +85,10 @@ export default function BriefingChat({ briefing }: { briefing: DailyBriefing }) 
 
   const goalMessages = new Set(briefing.data.goalProgress?.goalMessages ?? []);
   const actions = briefing.data.recommendations.filter((rec) => !goalMessages.has(rec)).slice(0, 3);
+  const suggestions = [
+    ...STARTER_QUESTIONS.map((question) => ({ label: question, question })),
+    ...actions.map((action) => ({ label: action, question: `How should I approach this: ${action}` })),
+  ];
 
   const ask = async (text: string) => {
     const question = text.trim().slice(0, MAX_QUESTION_CHARS);
@@ -120,21 +125,19 @@ export default function BriefingChat({ briefing }: { briefing: DailyBriefing }) 
         AI&apos;s own. Any of it can be wrong, so check important details before you act.
       </p>
 
-      {actions.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {actions.map((action) => (
-            <button
-              key={action}
-              type="button"
-              disabled={asking !== null}
-              onClick={() => void ask(`How should I approach this: ${action}`)}
-              className="rounded-full border border-indigo-200 bg-white px-3 py-1 text-left text-xs text-indigo-800 hover:bg-indigo-50 disabled:opacity-60"
-            >
-              {action}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="flex flex-wrap gap-2">
+        {suggestions.map(({ label, question }) => (
+          <button
+            key={label}
+            type="button"
+            disabled={asking !== null}
+            onClick={() => void ask(question)}
+            className="rounded-full border border-indigo-200 bg-white px-3 py-1 text-left text-xs text-indigo-800 hover:bg-indigo-50 disabled:opacity-60"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
       <div aria-live="polite" className="space-y-3">
         {turns.map((turn, index) => (
