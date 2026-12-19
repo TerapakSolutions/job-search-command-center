@@ -43,7 +43,7 @@ describe('splitMarketTopic', () => {
 });
 
 describe('safeMarketTopic', () => {
-  const companies = ['Quillmark', 'Fernhollow Labs, Inc.', 'J.P. Saltmere', 'Café Orvane', 'Cloud Systems'];
+  const companies = ['Quillmark', 'Fernhollow Labs, Inc.', 'J.P. Saltmere', 'Café Orvane', 'Lúma', 'Cloud Systems'];
 
   it.each([
     ['platform engineer hiring', 'platform engineer hiring'],
@@ -62,6 +62,7 @@ describe('safeMarketTopic', () => {
     ['a company name with its punctuation left out', 'JP Saltmere engineer jobs'],
     ['a company name run together', 'JPSaltmere engineer jobs'],
     ['a company name without its accents', 'cafe orvane hiring'],
+    ['a company name without the accent inside it', 'Luma engineer hiring'],
     ['a company made of ordinary words, named in full', 'cloud systems hiring'],
     ['a number, such as a salary or a count', 'engineer 250000 salary'],
     ['an email address', 'jane@example.test hiring'],

@@ -202,7 +202,7 @@ describe('which brief, and what is sent', () => {
     expect(system).toMatch(/don't call a rate high, low or typical/i);
     expect(system).toMatch(/mention a difference from the brief only when both figures measure the same thing/i);
     expect(system).toMatch(/"at least"/);
-    expect(system).toMatch(/when you give a response rate.*if its leftOutWithNoAppliedDate is above 0, say how many roles it leaves out/i);
+    expect(system).toMatch(/when you give the overall response rate.*if its leftOutWithNoAppliedDate is above 0, say how many roles it leaves out/i);
     expect(system).toMatch(/lead with the finding that matters most/i);
     expect(system).toMatch(/one likely reason/i);
     expect(system).toMatch(/compare the two 4-week periods only when the question asks about a trend/i);

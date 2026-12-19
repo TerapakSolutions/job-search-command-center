@@ -22,12 +22,37 @@ import type BetterSqlite3 from 'better-sqlite3';
  *   `2026-12-18`            all Gemini spend, chat included
  *   `2026-12-18:chat`       chat spend only (already counted in the row above)
  *   `2026-12-18:chat:<id>`  one user's chat turns, in `calls`; no money
+ *   `2026-12-18:market`       Google Search answers in chat (already counted in both rows above)
+ *   `2026-12-18:market:<id>`  one user's market answers, in `calls`; no money
  * So a total over the table must skip keys that contain ':'.
  */
 
 const DEFAULT_BUDGET_USD = 1;
 const DEFAULT_CHAT_BUDGET_USD = 0.25;
 const DEFAULT_CHAT_TURNS = 50;
+
+/**
+ * Market searches stop at this share of the chat cap. A failed search keeps its whole reservation
+ * (about $0.09), so without this three of them would pause chat for the day.
+ */
+const MARKET_SHARE_OF_CHAT = 0.4;
+
+/**
+ * Google Search: $14 per 1,000 queries after 5,000 free a month. Every one is counted as paid, since
+ * the free ones are shared with the rest of the Google Cloud project. One call can run several and
+ * Google has no setting to limit them, so 5 is an allowance, not a maximum.
+ * https://cloud.google.com/vertex-ai/generative-ai/pricing (read 2026-12-18)
+ */
+const SEARCH_QUERY_MICROS = 14_000;
+const RESERVED_SEARCH_QUERIES = 5;
+export const SEARCH_RESERVE_MICROS = RESERVED_SEARCH_QUERIES * SEARCH_QUERY_MICROS;
+
+/** What Google says it searched. With nothing reported, the reservation stands. */
+export function searchCostMicros(queries: unknown): number {
+  return Array.isArray(queries) && queries.length > 0
+    ? queries.length * SEARCH_QUERY_MICROS
+    : SEARCH_RESERVE_MICROS;
+}
 
 /** USD per 1M tokens; `from` is a UTC instant. Newest period last. */
 const GEMINI_PRICES: Record<string, Array<{ from: string; input: number; output: number }>> = {
@@ -117,6 +142,11 @@ export function pacificDay(at: Date): string {
 /** AI_CHAT_DAILY_BUDGET_USD in micro-dollars (default $0.25). */
 export function chatBudgetMicros(): number {
   return Math.round(positiveOr(process.env.AI_CHAT_DAILY_BUDGET_USD, DEFAULT_CHAT_BUDGET_USD) * 1_000_000);
+}
+
+/** Google Search answers in chat: part of the chat cap, not on top of it. */
+export function marketBudgetMicros(): number {
+  return Math.round(chatBudgetMicros() * MARKET_SHARE_OF_CHAT);
 }
 
 /** CHAT_DAILY_TURNS_PER_USER (default 50). */

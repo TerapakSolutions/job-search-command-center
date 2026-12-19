@@ -1,5 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { askAboutBrief, fetchChatAccess, type ChatTurn } from '../api/briefingChatClient';
+import {
+  askAboutBrief,
+  fetchChatAccess,
+  type ChatAnswer,
+  type ChatTurn,
+  type MarketContext,
+} from '../api/briefingChatClient';
 import { ApiError } from '../api/http';
 import type { DailyBriefing } from '../types/dailyBriefing';
 
@@ -24,9 +30,39 @@ function errorText(err: unknown): string {
   return err.message;
 }
 
+function MarketSection({ context }: { context: MarketContext }) {
+  if (context.status !== 'ok') {
+    return <p className="text-gray-500">Market context isn&apos;t available right now.</p>;
+  }
+  return (
+    <section
+      aria-label="Market context from Google Search"
+      className="space-y-1 rounded border border-gray-200 bg-white px-3 py-2"
+    >
+      <h5 className="font-medium">Market context from Google Search</h5>
+      <p className="whitespace-pre-wrap">{context.text}</p>
+      <ol className="text-xs">
+        {context.sources.map((source) => (
+          <li key={source.number}>
+            [{source.number}]{' '}
+            <a
+              href={source.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="break-words text-indigo-700 underline"
+            >
+              {source.title}
+            </a>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 export default function BriefingChat({ briefing }: { briefing: DailyBriefing }) {
   const [enabled, setEnabled] = useState(false);
-  const [turns, setTurns] = useState<ChatTurn[]>([]);
+  const [turns, setTurns] = useState<Array<{ question: string } & ChatAnswer>>([]);
   const [draft, setDraft] = useState('');
   const [asking, setAsking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,8 +91,12 @@ export default function BriefingChat({ briefing }: { briefing: DailyBriefing }) 
     setAsking(question);
     setError(null);
     try {
-      const { answer } = await askAboutBrief(briefing.id, question, turns.slice(-HISTORY_TURNS));
-      setTurns((past) => [...past, { question, answer }]);
+      // Google's terms: search results don't go back to the AI.
+      const history: ChatTurn[] = turns
+        .slice(-HISTORY_TURNS)
+        .map((turn) => ({ question: turn.question, answer: turn.answer }));
+      const { answer, marketContext } = await askAboutBrief(briefing.id, question, history);
+      setTurns((past) => [...past, { question, answer, marketContext }]);
       setDraft('');
     } catch (err) {
       setError(errorText(err));
@@ -75,9 +115,9 @@ export default function BriefingChat({ briefing }: { briefing: DailyBriefing }) 
     <div className="bg-white/80 rounded-lg p-4 space-y-3 text-sm text-gray-800">
       <h4 className="font-medium text-indigo-900">Ask about this brief</h4>
       <p role="note" className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-        <strong>AI guidance, not advice to rely on.</strong> Facts come from your brief and
-        pipeline data; suggestions are the AI&apos;s own. Both can be wrong, so check important details
-        before you act.
+        <strong>AI guidance, not advice to rely on.</strong> Facts about your search come from
+        your brief and pipeline data. Market context comes from Google Search. Suggestions are the
+        AI&apos;s own. Any of it can be wrong, so check important details before you act.
       </p>
 
       {actions.length > 0 && (
@@ -101,6 +141,7 @@ export default function BriefingChat({ briefing }: { briefing: DailyBriefing }) 
           <div key={index} className="space-y-1">
             <p className="font-medium">{turn.question}</p>
             <p className="whitespace-pre-wrap">{turn.answer}</p>
+            {turn.marketContext && <MarketSection context={turn.marketContext} />}
           </div>
         ))}
         {asking && <p className="text-gray-500">Thinking about “{asking}”…</p>}
