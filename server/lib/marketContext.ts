@@ -1,6 +1,6 @@
 import { getAiSpendLedger, marketTurnsKey, pacificDay } from './aiSpend.js';
 import type { GeminiResponse } from './geminiVertex.js';
-import { generateMarketSearch, LlmQuotaError, LlmRefusedError } from './llmClient.js';
+import { generateMarketSearch, LlmNotBilledError, LlmQuotaError } from './llmClient.js';
 
 /**
  * Market context for chat on the daily brief (#168). Chat ends its answer with a general topic when
@@ -15,17 +15,46 @@ const MARKET_ANSWERS_PER_DAY = 3;
 const MIN_TOPIC_WORDS = 2;
 const MAX_TOPIC_WORDS = 8;
 const MAX_TOPIC_CHARS = 80;
-const TOPIC_LINE = /^[\s*_#>-]*MARKET[_ ]TOPIC\b(.*)$/i;
 
-/** Job words that don't identify a company by themselves, though many company names start with one. */
+/** Chat and the search share this much time, so a slow search can't hold back the answer already written. */
+const TOTAL_MS = 45_000;
+const MAX_SEARCH_MS = 20_000;
+/** With less than this left, a search would probably be paid for and then cut off. */
+const MIN_SEARCH_MS = 5_000;
+
+/**
+ * The topic marker, where the AI is asked to put it: at the start of a line, or after a finished
+ * sentence. It needs its colon (or nothing at all after it), so a sentence that only mentions the
+ * marker is left alone. The topic stops at the end of its own sentence.
+ */
+const CLOSERS = `["'”’)\\]*_\`]*`;
+const TOPIC_MARKER = new RegExp(
+  `(?:(^(?:[ \\t\\-*#>•(\\["“_\`]|\\d+[.)])*)|(?<=[.!?]${CLOSERS})[ \\t]*[*_\`"“(\\[]*)` +
+    `MARKET[_ ]TOPIC[*_\`]*[ \\t]*(?::(.*?)(?:[.!?]?${CLOSERS}[ \\t]*$|[.!?]${CLOSERS}(?=\\s))|$)\\n?`,
+  'gim',
+);
+
+/**
+ * Words that don't identify a company by themselves, though many names use one. Any other word of a
+ * company's name refuses the topic, so a word missing here can only refuse too much.
+ */
 const ORDINARY_WORDS = new Set(
   (
-    'the a an and of for in on to at ai ml it us usa new first next one all open general global national american ' +
-    'united international north south east west digital data cloud software technology technologies tech systems ' +
-    'system solutions services service group company companies network networks security cyber health healthcare ' +
-    'medical financial finance capital bank energy education media web mobile product platform design engineering ' +
-    'engineer engineers developer developers backend frontend full stack site reliability infrastructure senior staff lead principal manager remote hybrid job jobs career ' +
-    'careers hiring hire market talent work people business consulting startup startups industry enterprise'
+    'the a an and of for in on to at by us usa new first next one all open general global national american ' +
+    'united international north south east west group company companies holdings partners ventures lab labs brothers ' +
+    'ai ml it hr qa ux ui ops digital data cloud software hardware embedded technology technologies tech technical systems ' +
+    'system solutions services service network networks security cyber information computer internet online ' +
+    'machine learning artificial intelligence automation robotics analytics database devops operations ' +
+    'web mobile app apps application applications product products project program platform design quality test testing ' +
+    'engineering engineer engineers developer developers development designer analyst analysts scientist architect ' +
+    'architecture administrator specialist consultant consulting director manager managers management ' +
+    'backend frontend full stack site reliability infrastructure senior staff lead principal junior associate ' +
+    'health healthcare medical clinical nursing care science sciences research biotech finance financial fintech ' +
+    'capital bank banking insurance payments accounting energy education training media gaming marketing sales retail ecommerce ' +
+    'commerce customer success support content legal compliance risk supply chain logistics manufacturing ' +
+    'mechanical electrical civil construction government federal public private sector defense aerospace automotive ' +
+    'business industry enterprise startup startups remote hybrid contract job jobs role roles career careers ' +
+    'hiring hire recruiting staffing employment workforce market demand trends salary pay layoffs talent work people'
   ).split(' '),
 );
 const COMPANY_SUFFIXES = new Set(['inc', 'llc', 'ltd', 'corp', 'corporation', 'co', 'gmbh', 'plc', 'limited']);
@@ -46,22 +75,25 @@ export type MarketContext =
 
 const UNAVAILABLE: MarketContext = { status: 'unavailable' };
 
-/** Takes the topic line out of an answer, wherever it is. Only one on the last line starts a search. */
+/** Takes the topic out of an answer, wherever it is. Only one that ends the answer starts a search. */
 export function splitMarketTopic(raw: string): { answer: string; topic: string | null } {
-  // The AI sometimes adds the topic to its last sentence, so give it a line of its own.
-  const lines = raw
-    .replace(/([^\s*])[ \t*]*MARKET_TOPIC\b/g, '$1\nMARKET_TOPIC')
-    .trim()
-    .split(/\r?\n/);
-  const last = (TOPIC_LINE.exec(lines[lines.length - 1])?.[1] ?? '').replace(/[*_:]/g, ' ').trim();
-  return {
-    answer: lines
-      .filter((line) => !TOPIC_LINE.test(line))
-      .join('\n')
-      .trim(),
-    topic: last && !/^(none|n\/?a)\.?$/i.test(last) ? last : null,
-  };
+  const text = raw.replace(/\r\n/g, '\n').trim();
+  let last = '';
+  const answer = text.replace(
+    TOPIC_MARKER,
+    (match: string, lineStart: string | undefined, topic: string | undefined, offset: number) => {
+      if (offset + match.length === text.length) last = topic ?? '';
+      return lineStart === undefined && match.endsWith('\n') ? '\n' : '';
+    },
+  );
+  const topic = last.replace(/[*_`]/g, ' ').trim();
+  return { answer: answer.trim(), topic: topic && !/^(none|n\/?a)$/i.test(topic) ? topic : null };
 }
+
+/** Letters that don't split into a plain letter and an accent. */
+const PLAIN_LETTERS: Record<string, string> = {
+  ø: 'o', ł: 'l', đ: 'd', ð: 'd', ı: 'i', ß: 'ss', æ: 'ae', œ: 'oe', þ: 'th',
+};
 
 /** Lower-case words, without accents or punctuation. */
 function wordsOf(text: string): string[] {
@@ -69,18 +101,25 @@ function wordsOf(text: string): string[] {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
+    .replace(/[øłđðıßæœþ]/g, (letter) => PLAIN_LETTERS[letter])
     .split(/[^a-z]+/)
     .filter(Boolean);
 }
 
 function namesCompany(topicWords: string[], company: string): boolean {
   const name = wordsOf(company).filter((word) => !COMPANY_SUFFIXES.has(word));
+  if (name[0] === 'the') name.shift();
+  while (['group', 'company', 'companies', 'holdings'].includes(name[name.length - 1])) name.pop();
   if (name.length === 0) return false;
-  if (name[0].length > 2 && !ORDINARY_WORDS.has(name[0]) && topicWords.includes(name[0])) return true;
-  if (name.length === 1 && ORDINARY_WORDS.has(name[0])) return false;
-  if (` ${topicWords.join(' ')} `.includes(` ${name.join(' ')} `)) return true;
-  const joined = name.join('');
-  return joined.length >= 6 && topicWords.join('').includes(joined);
+
+  // Every run of whole topic words, joined: "harbor lantern" also matches "HarborLantern".
+  const runs = new Set<string>();
+  for (let from = 0; from < topicWords.length; from++) {
+    for (let to = from + 1; to <= topicWords.length; to++) runs.add(topicWords.slice(from, to).join(''));
+  }
+  if (name.some((word) => word.length > 1 && !ORDINARY_WORDS.has(word) && runs.has(word))) return true;
+  // Only ordinary words: the name in full, unless it is a single job word such as "Remote".
+  return !(name.length === 1 && ORDINARY_WORDS.has(name[0])) && runs.has(name.join(''));
 }
 
 /**
@@ -88,7 +127,7 @@ function namesCompany(topicWords: string[], company: string): boolean {
  * be a few plain words (no digits, addresses or links) and name no company in the pipeline.
  */
 export function safeMarketTopic(topic: string, companies: string[]): string | null {
-  const plain = topic.replace(/[/&,."“”-]/g, ' ').replace(/ +/g, ' ').trim();
+  const plain = topic.replace(/[/&,.?!()'’"“”–—-]/g, ' ').replace(/ +/g, ' ').trim();
   if (plain.length > MAX_TOPIC_CHARS || !/^[a-z]+(?: [a-z]+)*$/i.test(plain)) return null;
   const words = wordsOf(plain);
   if (words.length < MIN_TOPIC_WORDS || words.length > MAX_TOPIC_WORDS) return null;
@@ -99,10 +138,17 @@ function webUrl(value: unknown): URL | null {
   if (typeof value !== 'string') return null;
   try {
     const url = new URL(value);
+    // A link with a user name in it can pass for another site.
+    if (url.username || url.password) return null;
     return url.protocol === 'https:' || url.protocol === 'http:' ? url : null;
   } catch {
     return null;
   }
+}
+
+/** False inside a character of several bytes, where a number would corrupt the text. */
+function endsCharacter(bytes: Buffer, end: number): boolean {
+  return Number.isInteger(end) && (end === bytes.length || (end < bytes.length && (bytes[end] & 0xc0) !== 0x80));
 }
 
 /** The text with a source number after each sentence Google ties to a source, and the source list. */
@@ -115,9 +161,12 @@ export function readMarketContext(json: GeminiResponse): MarketContext {
   (candidate.groundingMetadata?.groundingChunks ?? []).forEach((chunk, index) => {
     const url = webUrl(chunk.web?.uri);
     if (!url) return;
-    const number = sources.length + 1;
-    sources.push({ number, title: chunk.web?.title?.trim() || url.hostname, url: url.href });
-    numberOf.set(index, number);
+    let source = sources.find((s) => s.url === url.href);
+    if (!source) {
+      source = { number: sources.length + 1, title: chunk.web?.title?.trim() || url.hostname, url: url.href };
+      sources.push(source);
+    }
+    numberOf.set(index, source.number);
   });
   if (sources.length === 0) return UNAVAILABLE;
 
@@ -141,7 +190,7 @@ export function readMarketContext(json: GeminiResponse): MarketContext {
       const bytes = Buffer.from(part.text, 'utf8');
       const ends = [...numbersAt.keys()]
         .map((key) => key.split(' ').map(Number))
-        .filter(([p, end]) => p === partIndex && end > 0 && end <= bytes.length)
+        .filter(([p, end]) => p === partIndex && end > 0 && endsCharacter(bytes, end))
         .map(([, end]) => end)
         .sort((a, b) => a - b);
       let out = '';
@@ -166,27 +215,52 @@ function notRun(reason: string): MarketContext {
   return UNAVAILABLE;
 }
 
-/** Never throws: the answer from the user's own data is already written and must still be sent. */
+/**
+ * Never throws and never runs past `startedAt` + 45 seconds: the answer from the user's own data is
+ * already written and must still be sent.
+ */
 export async function getMarketContext(input: {
   userId: string;
   topic: string;
   companies: string[];
-  now: Date;
+  startedAt: Date;
 }): Promise<MarketContext> {
-  const ledger = getAiSpendLedger();
-  if (!ledger) return UNAVAILABLE;
   const topic = safeMarketTopic(input.topic, input.companies);
   if (!topic) return notRun('topic_refused');
+  const left = Math.min(MAX_SEARCH_MS, input.startedAt.getTime() + TOTAL_MS - Date.now());
+  if (left < MIN_SEARCH_MS) return notRun('no_time');
 
-  const today = pacificDay(input.now);
-  const turnKey = marketTurnsKey(today, input.userId);
-  if (!ledger.takeTurn(turnKey, MARKET_ANSWERS_PER_DAY)) return notRun('daily_limit');
+  // The search can also wait for a free slot or a Google token, which the signal can't interrupt. So
+  // stop waiting for it here; it does its own bookkeeping when it ends.
+  const signal = AbortSignal.timeout(left);
+  const outOfTime = new Promise<MarketContext>((resolve) => {
+    signal.addEventListener('abort', () => resolve(UNAVAILABLE), { once: true });
+  });
+  return Promise.race([searchMarket(input.userId, topic, pacificDay(input.startedAt), signal), outOfTime]);
+}
+
+async function searchMarket(
+  userId: string,
+  topic: string,
+  today: string,
+  signal: AbortSignal,
+): Promise<MarketContext> {
+  const turnKey = marketTurnsKey(today, userId);
+  let returnTurn = () => {};
   try {
+    const ledger = getAiSpendLedger();
+    if (!ledger) return UNAVAILABLE;
+    if (!ledger.takeTurn(turnKey, MARKET_ANSWERS_PER_DAY)) return notRun('daily_limit');
+    returnTurn = () => ledger.returnTurn(turnKey);
     const json = await generateMarketSearch({
       systemPrompt: SEARCH_PROMPT,
       userPrompt: JSON.stringify({ topic, today }),
+      signal,
     });
-    if (!json) return UNAVAILABLE;
+    if (!json) {
+      returnTurn();
+      return UNAVAILABLE;
+    }
     const context = readMarketContext(json);
     const candidate = json.candidates?.[0];
     const searches = `searches=${candidate?.groundingMetadata?.webSearchQueries?.length ?? 0}`;
@@ -199,7 +273,7 @@ export async function getMarketContext(input: {
     return context;
   } catch (err) {
     // Not billed, so it gives back the day's market answer. Any other failure may have been billed.
-    if (err instanceof LlmQuotaError || err instanceof LlmRefusedError) ledger.returnTurn(turnKey);
+    if (err instanceof LlmQuotaError || err instanceof LlmNotBilledError) returnTurn();
     if (err instanceof LlmQuotaError) {
       return notRun(err.limit === 'provider' ? err.reason : err.limit);
     }

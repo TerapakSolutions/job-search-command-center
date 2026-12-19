@@ -2,11 +2,12 @@
 import {
   chatSpendKey,
   getAiSpendLedger,
+  marketBudgetMicros,
   marketSpendKey,
   pacificDay,
   registerAiSpendLedger,
 } from './aiSpend.js';
-import { generateLlmCompletion, generateMarketSearch, LlmQuotaError } from './llmClient.js';
+import { generateLlmCompletion, generateMarketSearch, LlmNotBilledError, LlmQuotaError } from './llmClient.js';
 import { createTestDb } from './testDb.js';
 
 jest.mock('google-auth-library', () => ({
@@ -52,7 +53,8 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-const search = () => generateMarketSearch({ systemPrompt: 's', userPrompt: 'u' });
+const search = (signal = new AbortController().signal) =>
+  generateMarketSearch({ systemPrompt: 's', userPrompt: 'u', signal });
 const chat = () => generateLlmCompletion({ purpose: 'chat', systemPrompt: 's', userPrompt: 'u' });
 const spent = () => {
   const day = pacificDay(new Date());
@@ -63,7 +65,8 @@ const all = (micros: number) => [micros, micros, micros];
 
 describe('what a market search costs', () => {
   it.each([
-    ['2 searches', ['a', 'b'], TOKENS + 2 * SEARCH],
+    // Google's list can leave out searches it billed, so it never lowers the cost.
+    ['2 searches reported: keeps the reservation', ['a', 'b'], TOKENS + SEARCH_RESERVE],
     ['8 searches, more than were reserved', Array(8).fill('q'), TOKENS + 8 * SEARCH],
     ['no search reported: keeps the reservation', undefined, TOKENS + SEARCH_RESERVE],
     ['an empty list: keeps the reservation', [], TOKENS + SEARCH_RESERVE],
@@ -120,17 +123,31 @@ describe('the market limit', () => {
     for (let i = 0; i < 10; i++) await expect(chat()).resolves.toBe('hello');
   });
 
-  it('still leaves room at the 2027 prices, which are double', async () => {
-    jest.setSystemTime(new Date('2027-01-05T20:00:00Z'));
+  // The prompts are as long as the real ones, because their length sets the reservation.
+  it.each([
+    ['2026', '2026-12-18T20:00:00Z'],
+    ['2027, when text costs double', '2027-01-05T20:00:00Z'],
+  ])('allows two searches a day, failed or answered, at the prices for %s', async (_name, at) => {
+    const real = () => generateMarketSearch({
+        systemPrompt: 's'.repeat(900),
+        userPrompt: 'u'.repeat(100),
+        signal: new AbortController().signal,
+      });
+    jest.setSystemTime(new Date(at));
     fetchMock.mockRejectedValue(new Error('timed out'));
-    for (let i = 0; i < 5; i++) await search().catch(() => {});
+    for (let i = 0; i < 5; i++) await real().catch(() => {});
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     fetchMock.mockImplementation(async () => ok());
     await expect(chat()).resolves.toBe('hello');
+
+    registerAiSpendLedger(createTestDb());
+    fetchMock.mockClear();
+    for (let i = 0; i < 5; i++) await real().catch(() => {});
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('allows three ordinary answers of 2 searches', async () => {
-    for (let i = 0; i < 3; i++) await search();
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+  it('stops at 45% of the chat cap', () => {
+    expect(marketBudgetMicros()).toBe(112_500);
   });
 
   it.each([
@@ -155,11 +172,28 @@ describe('the request', () => {
     expect(bodies[1]).not.toHaveProperty('tools');
   });
 
-  it('gives a search less time than other calls, because chat has already used some', async () => {
-    const timeout = jest.spyOn(AbortSignal, 'timeout');
-    await search();
-    await chat();
-    expect(timeout.mock.calls).toEqual([[20_000], [30_000]]);
+  it("stops a search at its caller's deadline", async () => {
+    const controller = new AbortController();
+    await search(controller.signal);
+    expect(fetchMock.mock.calls[0][1].signal).toBe(controller.signal);
+  });
+
+  it('never sends, or pays for, a search whose deadline passed while it waited for a slot', async () => {
+    let finish = () => {};
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    fetchMock.mockImplementation(async () => {
+      await held;
+      return ok();
+    });
+    const busy = [chat(), chat(), chat(), chat()];
+    const controller = new AbortController();
+    const waiting = search(controller.signal).catch((err) => err);
+    controller.abort();
+    finish();
+    await Promise.all(busy);
+    expect(await waiting).toBeInstanceOf(LlmNotBilledError);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(spent()[2]).toBe(0);
   });
 
   it('never runs on OpenAI', async () => {

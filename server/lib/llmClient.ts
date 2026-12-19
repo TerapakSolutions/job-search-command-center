@@ -76,8 +76,8 @@ export class LlmQuotaError extends Error {
   }
 }
 
-/** Vertex answered with an error status, so the call was not billed. */
-export class LlmRefusedError extends Error {}
+/** The call was never sent, or Vertex answered with an error status. Either way it was not billed. */
+export class LlmNotBilledError extends Error {}
 
 // One warning per incident: set on the first 429, cleared by the next success.
 let quotaIncidentOpen = false;
@@ -121,8 +121,6 @@ function maxOutputTokens(purpose: LlmPurpose): number {
  */
 const GEMINI_MAX_IN_FLIGHT = 4;
 const GEMINI_TIMEOUT_MS = 30_000;
-// A market search follows a chat call in the same request, so it gets less time.
-const GEMINI_SEARCH_TIMEOUT_MS = 20_000;
 let geminiInFlight = 0;
 const geminiWaiting: Array<() => void> = [];
 
@@ -144,7 +142,11 @@ function releaseGeminiSlot(): void {
   }
 }
 
-type GeminiCallOptions = LlmCompletionOptions & { googleSearch?: boolean };
+type GeminiCallOptions = LlmCompletionOptions & {
+  googleSearch?: boolean;
+  /** Replaces the usual time limit. Once it has fired, a call that isn't sent yet never is. */
+  signal?: AbortSignal;
+};
 
 async function generateGeminiResponse(
   options: GeminiCallOptions,
@@ -241,6 +243,9 @@ async function reserveAndCallGemini(
         });
       },
     });
+  } catch (err) {
+    if (phase !== 'not_sent') throw err;
+    throw new LlmNotBilledError(err instanceof Error ? err.message : String(err));
   } finally {
     if (phase === 'not_sent' || phase === 'answered_error') {
       settleRows(-reserved, { calls: 0, inputTokens: 0, outputTokens: 0 });
@@ -259,12 +264,13 @@ async function callGemini(
   },
 ): Promise<GeminiResponse> {
   const token = await getVertexAccessToken(config);
+  if (options.signal?.aborted) throw new Error('out of time before the call was sent');
   report.sending();
   const res = await fetch(vertexGenerateContentUrl(config), {
     method: 'POST',
     // A hung call would hold one of the 4 slots; the SEO engine measured
     // Vertex hangs in prod and bounds the same call at 30s.
-    signal: AbortSignal.timeout(options.googleSearch ? GEMINI_SEARCH_TIMEOUT_MS : GEMINI_TIMEOUT_MS),
+    signal: options.signal ?? AbortSignal.timeout(GEMINI_TIMEOUT_MS),
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
@@ -287,7 +293,7 @@ async function callGemini(
     if (reason) {
       throw quotaExceeded(reason, `(${res.status}) ${body}`);
     }
-    throw new LlmRefusedError(`LLM request failed (${res.status}): ${body.slice(0, 200)}`);
+    throw new LlmNotBilledError(`LLM request failed (${res.status}): ${body.slice(0, 200)}`);
   }
 
   // A 2xx is billed even if the body is unreadable or cut off at MAX_TOKENS;
@@ -311,6 +317,7 @@ async function callGemini(
 export async function generateMarketSearch(options: {
   systemPrompt: string;
   userPrompt: string;
+  signal: AbortSignal;
 }): Promise<GeminiResponse | null> {
   if (aiProvider() !== 'gemini') return null;
   return generateGeminiResponse({ ...options, purpose: 'chat', googleSearch: true });

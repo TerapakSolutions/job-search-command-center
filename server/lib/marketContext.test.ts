@@ -24,6 +24,12 @@ describe('splitMarketTopic', () => {
     ['lower case', 'Answer.\nmarket_topic: platform engineer hiring'],
     ['same-line', 'Answer. MARKET_TOPIC: platform engineer hiring'],
     ['bold same-line', 'Answer. **MARKET_TOPIC:** platform engineer hiring'],
+    ['lower-case same-line', 'Answer. market_topic: platform engineer hiring'],
+    ['spaced same-line', 'Answer. Market Topic: platform engineer hiring.'],
+    ['list', 'Answer.\n- MARKET_TOPIC: platform engineer hiring'],
+    ['numbered', 'Answer.\n1. MARKET_TOPIC: platform engineer hiring'],
+    ['code', 'Answer.\n`MARKET_TOPIC: platform engineer hiring`'],
+    ['quoted', 'Answer. (MARKET_TOPIC: platform engineer hiring)'],
     ['Windows line ends', 'Answer.\r\nMARKET_TOPIC: platform engineer hiring\r\n'],
   ])('reads a %s marker, and never shows it', (_name, raw) => {
     expect(splitMarketTopic(raw)).toEqual({ answer: 'Answer.', topic: 'platform engineer hiring' });
@@ -35,6 +41,27 @@ describe('splitMarketTopic', () => {
       expect(splitMarketTopic(`Answer.\n${line}`)).toEqual({ answer: 'Answer.', topic: null });
     },
   );
+
+  it.each([
+    'I cannot add a MARKET_TOPIC line because this is about your pipeline. Your next interview is Monday.',
+    'Your next interview is Monday (no MARKET_TOPIC needed).',
+    'This needs no MARKET_TOPIC line',
+    'I left out "MARKET_TOPIC: platform engineer hiring" here. Your interview is Monday.',
+    'Market topic is not something the data covers.',
+  ])('keeps a sentence that only mentions the marker, and searches nothing: %p', (raw) => {
+    expect(splitMarketTopic(raw)).toEqual({ answer: raw, topic: null });
+  });
+
+  it('keeps a sentence that follows the topic on the same line, and searches nothing', () => {
+    expect(splitMarketTopic('Answer. MARKET_TOPIC: engineer hiring. Your interview is Monday.')).toEqual({
+      answer: 'Answer. Your interview is Monday.',
+      topic: null,
+    });
+  });
+
+  it('keeps a dot inside the topic', () => {
+    expect(splitMarketTopic('Answer.\nMARKET_TOPIC: Node.js developer demand.').topic).toBe('Node.js developer demand');
+  });
 
   it('searches nothing when the marker is not the last line, and still removes it', () => {
     expect(splitMarketTopic('One.\nMARKET_TOPIC: platform engineer hiring\nTwo.')).toEqual({
@@ -56,6 +83,8 @@ describe('safeMarketTopic', () => {
     ['platform engineer hiring.', 'platform engineer hiring'],
     ['"platform engineer hiring"', 'platform engineer hiring'],
     ['“platform engineer hiring.”', 'platform engineer hiring'],
+    ['platform engineer (remote) hiring?', 'platform engineer remote hiring'],
+    ['platform engineer hiring – remote!', 'platform engineer hiring remote'],
   ])('allows %p', (topic, expected) => {
     expect(safeMarketTopic(topic, companies)).toBe(expected);
   });
@@ -79,6 +108,38 @@ describe('safeMarketTopic', () => {
     ['nothing', ' '],
   ])('refuses %s', (_name, topic) => {
     expect(safeMarketTopic(topic, companies)).toBeNull();
+  });
+
+  it.each([
+    ['J.P. Saltmere', 'Saltmere engineer jobs'],
+    ['The Fernhollow Group', 'Fernhollow engineer hiring'],
+    ['Café Orvane', 'Orvane hiring'],
+    ['Bank of Quillmark', 'Quillmark hiring'],
+    ['General Saltmere Brothers', 'Saltmere Brothers hiring'],
+    ['The Harbor Lantern', 'Harbor Lantern hiring'],
+    ['Global Lantern Company', 'Global Lantern hiring'],
+    ['First Lantern Bank', 'First Lantern hiring'],
+    ['QZ Healthcare', 'QZ hiring demand'],
+    ['Ørvane', 'Orvane hiring'],
+    ['Łuma Straße', 'Luma Strasse hiring'],
+    ['HarborLantern Labs', 'Harbor Lantern hiring'],
+    ['Harbor-Lantern', 'HarborLantern hiring'],
+    ['Quillmark', "Quillmark's hiring"],
+    ['The Cloud Systems Group', 'Cloud Systems hiring'],
+  ])('refuses a short form of %p: %p', (company, topic) => {
+    expect(safeMarketTopic(topic, [company])).toBeNull();
+  });
+
+  it.each([
+    ['Engine', 'platform engineer hiring'],
+    ['Marketing Lantern', 'marketing manager hiring'],
+    ['Sales Lantern', 'sales manager hiring'],
+    ['Machine Lantern', 'machine learning engineer hiring'],
+    ['Information Lantern', 'information security hiring'],
+    ['DevOps Lantern', 'DevOps engineer hiring'],
+    ['The Engineering Group', 'engineering manager hiring'],
+  ])('a company called %p does not block %p', (company, topic) => {
+    expect(safeMarketTopic(topic, [company])).toBe(topic);
   });
 
   it('is not blocked by one ordinary word shared with a company', () => {
@@ -172,6 +233,22 @@ describe('readMarketContext', () => {
   it('names a source by its site when it has no title', () => {
     const result = readMarketContext(grounded([{ text: 'Up.' }], [support(3, [0])], [web(1, { title: '' })]));
     expect(result).toMatchObject({ sources: [{ number: 1, title: 'example.test' }] });
+  });
+
+  it('lists a page Google gives twice once, under one number', () => {
+    const result = readMarketContext(grounded([{ text: 'Up.' }], [support(3, [0, 1, 2])], [web(1), web(1), web(2)]));
+    expect(result).toMatchObject({ text: 'Up. [1][2]', sources: [{ number: 1 }, { number: 2, title: 'site2.example' }] });
+  });
+
+  it('drops a link that carries a user name or password', () => {
+    const chunks = [web(1, { uri: 'https://user:pw@example.test/' }), web(2)];
+    expect(readMarketContext(grounded([{ text: 'Up.' }], [], chunks))).toMatchObject({ sources: [{ title: 'site2.example' }] });
+  });
+
+  it('ignores a position inside a character, or one that is not a whole number', () => {
+    const text = 'Pay rose 5–7%.';
+    const inside = bytes('Pay rose 5') + 1;
+    expect(readMarketContext(grounded([{ text }], [support(inside, [0]), support(3.5, [1])]))).toMatchObject({ text });
   });
 
   it('ignores a position outside the text', () => {

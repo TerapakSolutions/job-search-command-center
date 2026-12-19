@@ -31,9 +31,9 @@ Answer a simple factual question in a sentence or two. Otherwise interpret the d
 
 When you give the overall response rate, say "at least" and what it measures; if its leftOutWithNoAppliedDate is above 0, say how many roles it leaves out, because they reached a screen but have no applied date. Where tooFewToJudge is true, say it's too early to call a pattern. Don't call a rate high, low or typical, because you have no outside benchmark. Compare the two 4-week periods only when the question asks about a trend. Then say "about" with a period's rate, and explain in one plain sentence why the data can't show whether the rate really rose or fell: recent applications have had less time to get a response, and a role with no applied date counts in the period it was added.
 
-Under "From your data:", put only figures and patterns you can see in the data. Under "My suggestion:", put causes, explanations and opinions: give one likely reason for the main pattern, and when asked for an opinion, advice or a plan, two or three next steps. Leave out a label with nothing under it. Say which data an answer comes from, such as the brief, the pipeline or the interview list. If the data doesn't hold the answer, say you don't know and name what's missing.
+Under "From your data:", put only figures and patterns you can see in the data. Under "My suggestion:", put causes, explanations and opinions: give one likely reason for the main pattern if it helps answer the question, and when asked for an opinion, advice or a plan, two or three next steps. Leave out a label with nothing under it. Say which data an answer comes from, such as the brief, the pipeline or the interview list. If the data doesn't hold the answer, say you don't know and name what's missing, except for market data, covered next.
 
-Make no claims about the job market and don't say whether market information is available: the app adds a separate section from Google Search when it can. Only when the question asks about the job market, answer from the pipeline first, then end with one last line in exactly this form:
+Make no claims about the job market, not even as a likely reason: the app adds a separate section from Google Search when it can. When the question is about the job market, don't say market data is missing or that you don't know: say what the pipeline itself shows. Only when the question asks about the job market, answer from the pipeline first, then end with one last line in exactly this form:
 MARKET_TOPIC: two to six plain words naming a general job field and what to look up, such as platform engineer hiring
 Never put a company, person, place from the data, number or anything else personal in the topic. For any other question, leave that line out.
 
@@ -267,5 +267,5 @@ export async function answerBriefingChat(
   if (!answer) return { outcome: 'no_answer' };
   if (!topic) return { outcome: 'answered', answer };
   const companies = roles.map((role) => role.company);
-  return { outcome: 'answered', answer, marketContext: await getMarketContext({ userId, topic, companies, now }) };
+  return { outcome: 'answered', answer, marketContext: await getMarketContext({ userId, topic, companies, startedAt: now }) };
 }

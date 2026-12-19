@@ -8,9 +8,10 @@ import { createTestDb, seedApplication, seedInboundEmail, seedTestUser } from '.
 
 jest.mock('google-auth-library', () => ({
   GoogleAuth: jest.fn().mockImplementation(() => ({
-    getAccessToken: jest.fn().mockResolvedValue('fake-access-token'),
+    getAccessToken: mockGetAccessToken,
   })),
 }));
+const mockGetAccessToken = jest.fn().mockResolvedValue('fake-access-token');
 
 const savedEnv = { ...process.env };
 const realFetch = global.fetch;
@@ -212,7 +213,8 @@ describe('which brief, and what is sent', () => {
     expect(system).toMatch(/too early to call a pattern/i);
     expect(system).toMatch(/two or three next steps/i);
     expect(system).toMatch(/name what's missing/i);
-    expect(system).toMatch(/make no claims about the job market/i);
+    expect(system).toMatch(/make no claims about the job market, not even as a likely reason/i);
+    expect(system).toMatch(/when the question is about the job market, don't say market data is missing/i);
     expect(system).not.toMatch(/you have no job market data/i); // the market section may follow
     expect(system).toMatch(/MARKET_TOPIC:/);
     expect(system).toMatch(/never put a company.*in the topic/i);
@@ -395,6 +397,62 @@ describe('market context', () => {
     }
   });
 
+  it('sends the cleaned topic, not the one the AI wrote', async () => {
+    answers('"Platform/Cloud   engineer hiring?"');
+    await ask(MARKET_QUESTION);
+    expect(JSON.parse(bodies()[1].contents[0].parts[0].text).topic).toBe('Platform Cloud engineer hiring');
+  });
+
+  it('gives the market answer back when no Google token could be had, because nothing was sent', async () => {
+    answers('platform engineer hiring');
+    mockGetAccessToken.mockResolvedValueOnce('fake-access-token').mockRejectedValueOnce(new Error('no token'));
+    expect(await (await ask(MARKET_QUESTION)).json()).toEqual(UNAVAILABLE);
+    expect(vertex).toHaveBeenCalledTimes(1);
+    expect(marketTurns()).toBe(0);
+    expect(marketSpent()).toBe(0);
+  });
+
+  it('still gives the first answer when the limits cannot be read', async () => {
+    const ledger = getAiSpendLedger()!;
+    const takeTurn = ledger.takeTurn.bind(ledger);
+    jest.spyOn(ledger, 'takeTurn').mockImplementation((key, cap) => {
+      if (key.includes(':market:')) throw new Error('database is locked');
+      return takeTurn(key, cap);
+    });
+    answers('platform engineer hiring');
+    expect(await (await ask(MARKET_QUESTION)).json()).toEqual(UNAVAILABLE);
+  });
+
+  it.each([
+    [5, 20_000], // plenty left: the most a search gets
+    [35, 10_000], // what is left of 45 seconds
+    [42, null], // too little to be worth paying for
+  ])('a first answer that took %p seconds leaves the search %p ms', async (seconds, ms) => {
+    const timeout = jest.spyOn(AbortSignal, 'timeout');
+    vertex.mockImplementation(async (_url: string, init: RequestInit) => {
+      if (isSearch(init)) return grounded();
+      jest.setSystemTime(Date.now() + seconds * 1000);
+      return vertexOk(`${FROM_DATA}\nMARKET_TOPIC: platform engineer hiring`);
+    });
+    const body = await (await ask(MARKET_QUESTION)).json();
+    expect(body.marketContext.status).toBe(ms ? 'ok' : 'unavailable');
+    expect(timeout.mock.calls.map(([t]) => t)).toEqual(ms ? [30_000, ms] : [30_000]);
+    expect(marketTurns()).toBe(ms ? 1 : 0);
+  });
+
+  it('sends the first answer at the deadline even if the search never comes back', async () => {
+    answers('platform engineer hiring', () => new Promise(() => {}));
+    const deadline = new AbortController();
+    const real = AbortSignal.timeout.bind(AbortSignal);
+    jest.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => (ms === 20_000 ? deadline.signal : real(ms)));
+    const res = ask(MARKET_QUESTION);
+    while (vertex.mock.calls.length < 2) await new Promise((resolve) => setImmediate(resolve));
+    deadline.abort();
+    expect(await (await res).json()).toEqual(UNAVAILABLE);
+    expect(marketSpent()).toBeGreaterThan(0); // it was sent, so it may be billed
+    expect(marketTurns()).toBe(1);
+  });
+
   it('gives 3 market answers a day, then still answers from the data', async () => {
     process.env.AI_CHAT_DAILY_BUDGET_USD = '0.9'; // so the count stops it, not the money
     answers('platform engineer hiring');
@@ -444,9 +502,8 @@ describe('market context', () => {
     expect(logged()).toContain('[briefing-chat] Market search: not run, daily_limit');
 
     jest.setSystemTime(new Date('2026-12-19T08:00:00Z')); // the next Pacific day
-    process.env.AI_CHAT_DAILY_BUDGET_USD = '0.03';
-    await ask(MARKET_QUESTION);
-    await ask(MARKET_QUESTION);
+    process.env.AI_CHAT_DAILY_BUDGET_USD = '0.2';
+    for (let i = 0; i < 3; i++) await ask(MARKET_QUESTION); // the money stops the third
     expect(logged()).toContain('[briefing-chat] Market search: not run, market_cap');
     expect(logged()).not.toMatch(/platform engineer|market signals|Hiring is up|example\.test/);
   });

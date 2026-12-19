@@ -32,10 +32,11 @@ const DEFAULT_CHAT_BUDGET_USD = 0.25;
 const DEFAULT_CHAT_TURNS = 50;
 
 /**
- * Market searches stop at this share of the chat cap. A failed search keeps its whole reservation
- * (about $0.09), so without this three of them would pause chat for the day.
+ * Market searches stop at this share of the chat cap, so failed ones can't pause chat for the day. An
+ * answer costs at least 5 searches and a failed search about $0.09 ($0.10 from 2027), so the default
+ * cap allows 2 market answers a day, failed ones included.
  */
-const MARKET_SHARE_OF_CHAT = 0.4;
+const MARKET_SHARE_OF_CHAT = 0.45;
 
 /**
  * Google Search: $14 per 1,000 queries after 5,000 free a month. Every one is counted as paid, since
@@ -47,11 +48,14 @@ const SEARCH_QUERY_MICROS = 14_000;
 const RESERVED_SEARCH_QUERIES = 5;
 export const SEARCH_RESERVE_MICROS = RESERVED_SEARCH_QUERIES * SEARCH_QUERY_MICROS;
 
-/** What Google says it searched. With nothing reported, the reservation stands. */
+/**
+ * Never less than the reservation. Google says the queries a response lists "are not a billing count"
+ * and can leave out ones it billed, so the list can only raise the cost.
+ * https://ai.google.dev/gemini-api/docs/google-search (read 2026-12-19)
+ */
 export function searchCostMicros(queries: unknown): number {
-  return Array.isArray(queries) && queries.length > 0
-    ? queries.length * SEARCH_QUERY_MICROS
-    : SEARCH_RESERVE_MICROS;
+  const listed = Array.isArray(queries) ? queries.length : 0;
+  return Math.max(RESERVED_SEARCH_QUERIES, listed) * SEARCH_QUERY_MICROS;
 }
 
 /** USD per 1M tokens; `from` is a UTC instant. Newest period last. */
