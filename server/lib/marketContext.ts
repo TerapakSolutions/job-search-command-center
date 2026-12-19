@@ -157,7 +157,7 @@ function namesCompany(topicWords: string[], company: string): boolean {
   // The name in full, then without "the" and the last words people leave out. A single ordinary word
   // left over, such as "Remote", doesn't count: it would block too many topics.
   const name = wordsOf(company);
-  const matchesInFull = () => name.length > 1 && runs.has(name.join(''));
+  const matchesInFull = () => !(name.length === 1 && ORDINARY_WORDS.has(name[0])) && runs.has(name.join(''));
   if (matchesInFull()) return true;
   if (name[0] === 'the') name.shift();
   while (!matchesInFull()) {

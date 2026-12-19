@@ -176,6 +176,8 @@ describe('safeMarketTopic', () => {
     ['Risk Analytics Partners', 'Risk Analytics hiring'],
     ['Q&Z Lantern', 'QZ hiring trends'],
     ['A B C Lantern', 'ABC hiring trends'],
+    ['X', 'X engineer hiring'],
+    ['X Corp', 'X engineer hiring'],
   ])('refuses a name or short form of %p: %p', (company, topic) => {
     expect(safeMarketTopic(topic, [company])).toBeNull();
   });
