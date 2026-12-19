@@ -128,6 +128,14 @@ export function chatSpendKey(day: string): string {
   return `${day}:chat`;
 }
 
+export function marketSpendKey(day: string): string {
+  return `${day}:market`;
+}
+
+export function marketTurnsKey(day: string, userId: string): string {
+  return `${day}:market:${userId}`;
+}
+
 export function chatTurnsKey(day: string, userId: string): string {
   return `${day}:chat:${userId}`;
 }

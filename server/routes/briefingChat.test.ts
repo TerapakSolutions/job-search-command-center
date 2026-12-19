@@ -2,7 +2,7 @@
 import http from 'node:http';
 import { createApp } from '../app.js';
 import { communications, dailyBriefings, interviews } from '../db/schema.js';
-import { chatSpendKey, chatTurnsKey, getAiSpendLedger, pacificDay, registerAiSpendLedger } from '../lib/aiSpend.js';
+import { chatSpendKey, chatTurnsKey, getAiSpendLedger, marketSpendKey, marketTurnsKey, pacificDay, registerAiSpendLedger } from '../lib/aiSpend.js';
 import { createSessionToken } from '../lib/session.js';
 import { createTestDb, seedApplication, seedInboundEmail, seedTestUser } from '../lib/testDb.js';
 
@@ -203,11 +203,19 @@ describe('which brief, and what is sent', () => {
     expect(system).toMatch(/mention a difference from the brief only when both figures measure the same thing/i);
     expect(system).toMatch(/"at least"/);
     expect(system).toMatch(/when you give a response rate.*if its leftOutWithNoAppliedDate is above 0, say how many roles it leaves out/i);
-    expect(system).toMatch(/recent applications have had less time.*don't call the difference a real rise or drop/i);
+    expect(system).toMatch(/lead with the finding that matters most/i);
+    expect(system).toMatch(/one likely reason/i);
+    expect(system).toMatch(/compare the two 4-week periods only when the question asks about a trend/i);
+    expect(system).toMatch(/one plain sentence.*recent applications have had less time.*counts in the period it was added/i);
+    expect(system).toMatch(/say "about" with a period's rate/i);
+    expect(system).not.toMatch(/each rate is a minimum/i); // not true of one period
     expect(system).toMatch(/too early to call a pattern/i);
     expect(system).toMatch(/two or three next steps/i);
     expect(system).toMatch(/name what's missing/i);
-    expect(system).toMatch(/no job market data/i);
+    expect(system).toMatch(/make no claims about the job market/i);
+    expect(system).not.toMatch(/you have no job market data/i); // the market section may follow
+    expect(system).toMatch(/MARKET_TOPIC:/);
+    expect(system).toMatch(/never put a company.*in the topic/i);
   });
 
   it("works out the numbers from this user's roles only, closed ones included", async () => {
@@ -281,5 +289,146 @@ describe('when Gemini does not answer', () => {
     expect(res.status).toBe(503);
     expect((await res.json()).code).toBe('chat_no_answer');
     expect(turns()).toBe(1);
+  });
+});
+
+describe('market context', () => {
+  const FROM_DATA = 'From your data: 4 recruiter screens are stalled.';
+  const MARKET_QUESTION = { question: 'How do you feel about the market signals?' };
+  const grounded = () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      candidates: [
+        {
+          content: { role: 'model', parts: [{ text: 'Hiring is up.' }] },
+          finishReason: 'STOP',
+          groundingMetadata: {
+            webSearchQueries: ['platform engineer hiring 2026'],
+            groundingChunks: [{ web: { title: 'jobs.example', uri: 'https://example.test/jobs' } }],
+            groundingSupports: [{ segment: { endIndex: 13 }, groundingChunkIndices: [0] }],
+          },
+        },
+      ],
+      usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 100, thoughtsTokenCount: 900 },
+    }),
+  });
+  const UNAVAILABLE = { answer: FROM_DATA, marketContext: { status: 'unavailable' } };
+  const bodies = () => vertex.mock.calls.map((call) => JSON.parse(call[1].body as string));
+  const isSearch = (init: RequestInit) => JSON.parse(init.body as string).tools !== undefined;
+  const marketTurns = () => getAiSpendLedger()!.turnsTaken(marketTurnsKey(pacificDay(new Date()), 'owner'));
+  const marketSpent = () => getAiSpendLedger()!.spentMicros(marketSpendKey(pacificDay(new Date())));
+  /** Chat names `topic`; the search call does `search`. */
+  const answers = (topic: string, search: () => unknown = grounded) =>
+    vertex.mockImplementation(async (_url: string, init: RequestInit) =>
+      isSearch(init) ? search() : vertexOk(`${FROM_DATA}\nMARKET_TOPIC: ${topic}`),
+    );
+
+  it('answers from the data first, then adds cited market context, with the topic line removed', async () => {
+    answers('platform engineer hiring');
+    const res = await ask(MARKET_QUESTION);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      answer: FROM_DATA,
+      marketContext: {
+        status: 'ok',
+        text: 'Hiring is up. [1]',
+        sources: [{ number: 1, title: 'jobs.example', url: 'https://example.test/jobs' }],
+      },
+    });
+    expect(turns()).toBe(1);
+    expect(marketTurns()).toBe(1);
+  });
+
+  it('sends the search only the topic and the date: no question, brief, role, number or earlier chat', async () => {
+    seedApplication(db, 'owner', { id: 'a-1', company: 'Quillmark', roleTitle: 'Zymurgist', status: 'interviewing' });
+    answers('platform engineer hiring');
+    await ask({ question: 'PRIVATE-QUESTION about the market', history: [{ question: 'EARLIER-Q', answer: 'EARLIER-A' }] });
+    const [chat, search] = bodies();
+    for (const text of ['PRIVATE-QUESTION', 'EARLIER-A', 'Quillmark']) expect(JSON.stringify(chat)).toContain(text); // CONTROL
+    expect(chat).not.toHaveProperty('tools');
+    expect(search.tools).toEqual([{ googleSearch: {} }]);
+    expect(JSON.parse(search.contents[0].parts[0].text)).toEqual({
+      topic: 'platform engineer hiring',
+      today: '2026-12-18',
+    });
+    expect(JSON.stringify(search)).not.toMatch(/PRIVATE-QUESTION|EARLIER|Quillmark|Zymurgist|Prepare for|pipelineNumbers/);
+  });
+
+  it('does not search, or use a market answer, for any other question', async () => {
+    const res = await ask();
+    expect(await res.json()).not.toHaveProperty('marketContext');
+    expect(vertex).toHaveBeenCalledTimes(1);
+    expect(marketTurns()).toBe(0);
+    expect(marketSpent()).toBe(0);
+  });
+
+  it.each(['rejected', 'applied'])("never searches for a company in the user's pipeline, one %s included", async (status) => {
+    seedApplication(db, 'owner', { id: 'a-1', company: 'Fernhollow', status });
+    answers('Fernhollow engineer hiring');
+    expect(await (await ask(MARKET_QUESTION)).json()).toEqual(UNAVAILABLE);
+    expect(vertex).toHaveBeenCalledTimes(1);
+    expect(marketTurns()).toBe(0);
+  });
+
+  it.each([
+    ['Google refuses the search', () => ({ ok: false, status: 400, text: async () => 'DETAIL' })],
+    ['Google is busy', () => ({ ok: false, status: 429, text: async () => 'DETAIL' })],
+    ['the search times out', () => { throw new Error('timed out'); }],
+    ['the search finds no sources', () => vertexOk('Hiring is up.')],
+  ])('still gives the first answer when %s', async (_name, search) => {
+    answers('platform engineer hiring', search);
+    const res = await ask(MARKET_QUESTION);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(UNAVAILABLE);
+    expect(turns()).toBe(1);
+  });
+
+  it('a search that may have been billed uses a market answer; one a limit or Google turned away does not', async () => {
+    answers('platform engineer hiring', () => { throw new Error('timed out'); });
+    await ask(MARKET_QUESTION);
+    expect(marketTurns()).toBe(1);
+    answers('platform engineer hiring', () => ({ ok: false, status: 429, text: async () => '' }));
+    await ask(MARKET_QUESTION);
+    expect(marketTurns()).toBe(1);
+  });
+
+  it('gives 3 market answers a day, then still answers from the data', async () => {
+    process.env.AI_CHAT_DAILY_BUDGET_USD = '0.9'; // so the count stops it, not the money
+    answers('platform engineer hiring');
+    for (let i = 0; i < 3; i++) {
+      expect((await (await ask(MARKET_QUESTION)).json()).marketContext.status).toBe('ok');
+    }
+    vertex.mockClear();
+    expect(await (await ask(MARKET_QUESTION)).json()).toEqual(UNAVAILABLE);
+    expect(vertex).toHaveBeenCalledTimes(1);
+
+    jest.setSystemTime(new Date('2026-12-19T08:00:00Z')); // the next Pacific day
+    expect((await (await ask(MARKET_QUESTION)).json()).marketContext.status).toBe('ok');
+  });
+
+  it('still answers from the data when the first call fills the chat cap', async () => {
+    process.env.AI_CHAT_DAILY_BUDGET_USD = '0.004';
+    answers('platform engineer hiring');
+    expect(await (await ask(MARKET_QUESTION)).json()).toEqual(UNAVAILABLE);
+    expect(vertex).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for a narrower question when the reply is only a topic line, and does not search', async () => {
+    vertex.mockImplementation(async () => vertexOk('MARKET_TOPIC: platform engineer hiring'));
+    const res = await ask(MARKET_QUESTION);
+    expect((await res.json()).code).toBe('chat_no_answer');
+    expect(vertex).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs no topic, question or search result', async () => {
+    const logged = () =>
+      JSON.stringify([console.warn, console.error].flatMap((fn) => (fn as jest.Mock).mock.calls.flat().map(String)));
+    answers('platform engineer hiring', () => { throw new Error('timed out'); });
+    await ask(MARKET_QUESTION);
+    expect(logged()).toContain('[briefing-chat]'); // CONTROL: the failure was logged
+    answers('platform engineer hiring');
+    await ask(MARKET_QUESTION);
+    expect(logged()).not.toMatch(/platform engineer|market signals|Hiring is up|example\.test/);
   });
 });

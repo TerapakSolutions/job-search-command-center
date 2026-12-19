@@ -55,7 +55,7 @@ export default function BriefingChat({ briefing }: { briefing: DailyBriefing }) 
     setAsking(question);
     setError(null);
     try {
-      const answer = await askAboutBrief(briefing.id, question, turns.slice(-HISTORY_TURNS));
+      const { answer } = await askAboutBrief(briefing.id, question, turns.slice(-HISTORY_TURNS));
       setTurns((past) => [...past, { question, answer }]);
       setDraft('');
     } catch (err) {

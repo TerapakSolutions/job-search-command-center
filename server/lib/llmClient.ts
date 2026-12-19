@@ -64,7 +64,7 @@ export class LlmQuotaError extends Error {
     // 'daily_cap' = our own AI_DAILY_BUDGET_USD (resets tomorrow, Pacific);
     // 'chat_cap' = AI_CHAT_DAILY_BUDGET_USD (chat only, same reset);
     // 'provider' = the provider refused (OpenAI's monthly budget, Vertex 402).
-    readonly limit: 'provider' | 'daily_cap' | 'chat_cap' = 'provider',
+    readonly limit: 'provider' | 'daily_cap' | 'chat_cap' | 'market_cap' = 'provider',
   ) {
     super(`AI paused: ${reason}`);
     this.name = 'LlmQuotaError';
@@ -274,6 +274,13 @@ async function callGemini(
   report.billed(json.usageMetadata);
   quotaIncidentOpen = false;
   return geminiResponseText(json);
+}
+
+export async function generateMarketSearch(_options: {
+  systemPrompt: string;
+  userPrompt: string;
+}): Promise<GeminiResponse | null> {
+  return null;
 }
 
 export async function generateLlmCompletion(
