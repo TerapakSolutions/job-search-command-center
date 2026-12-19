@@ -421,14 +421,31 @@ describe('market context', () => {
     expect(vertex).toHaveBeenCalledTimes(1);
   });
 
-  it('logs no topic, question or search result', async () => {
+  it('logs why a search did not help, but no topic, question or search result', async () => {
     const logged = () =>
       JSON.stringify([console.warn, console.error].flatMap((fn) => (fn as jest.Mock).mock.calls.flat().map(String)));
+    process.env.AI_CHAT_DAILY_BUDGET_USD = '0.9';
     answers('platform engineer hiring', () => { throw new Error('timed out'); });
     await ask(MARKET_QUESTION);
-    expect(logged()).toContain('[briefing-chat]'); // CONTROL: the failure was logged
+    expect(logged()).toContain('[briefing-chat] Market search failed');
     answers('platform engineer hiring');
     await ask(MARKET_QUESTION);
+    expect(logged()).toContain('[briefing-chat] Market search: ok, searches=1, sources=1');
+    answers('platform engineer hiring', () => vertexOk('Hiring is up.'));
+    await ask(MARKET_QUESTION);
+    expect(logged()).toContain('[briefing-chat] Market search: unusable, finish=STOP, searches=0, sources=0');
+    answers('platform engineer 2026');
+    await ask(MARKET_QUESTION);
+    expect(logged()).toContain('[briefing-chat] Market search: not run, topic_refused');
+    answers('platform engineer hiring');
+    await ask(MARKET_QUESTION); // the fourth today
+    expect(logged()).toContain('[briefing-chat] Market search: not run, daily_limit');
+
+    jest.setSystemTime(new Date('2026-12-19T08:00:00Z')); // the next Pacific day
+    process.env.AI_CHAT_DAILY_BUDGET_USD = '0.03';
+    await ask(MARKET_QUESTION);
+    await ask(MARKET_QUESTION);
+    expect(logged()).toContain('[briefing-chat] Market search: not run, market_cap');
     expect(logged()).not.toMatch(/platform engineer|market signals|Hiring is up|example\.test/);
   });
 });

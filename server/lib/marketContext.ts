@@ -48,7 +48,11 @@ const UNAVAILABLE: MarketContext = { status: 'unavailable' };
 
 /** Takes the topic line out of an answer, wherever it is. Only one on the last line starts a search. */
 export function splitMarketTopic(raw: string): { answer: string; topic: string | null } {
-  const lines = raw.trim().split(/\r?\n/);
+  // The AI sometimes adds the topic to its last sentence, so give it a line of its own.
+  const lines = raw
+    .replace(/([^\s*])[ \t*]*MARKET_TOPIC\b/g, '$1\nMARKET_TOPIC')
+    .trim()
+    .split(/\r?\n/);
   const last = (TOPIC_LINE.exec(lines[lines.length - 1])?.[1] ?? '').replace(/[*_:]/g, ' ').trim();
   return {
     answer: lines
@@ -84,7 +88,7 @@ function namesCompany(topicWords: string[], company: string): boolean {
  * be a few plain words (no digits, addresses or links) and name no company in the pipeline.
  */
 export function safeMarketTopic(topic: string, companies: string[]): string | null {
-  const plain = topic.trim().replace(/ *[/&,.-] *| +/g, ' ');
+  const plain = topic.replace(/[/&,."“”-]/g, ' ').replace(/ +/g, ' ').trim();
   if (plain.length > MAX_TOPIC_CHARS || !/^[a-z]+(?: [a-z]+)*$/i.test(plain)) return null;
   const words = wordsOf(plain);
   if (words.length < MIN_TOPIC_WORDS || words.length > MAX_TOPIC_WORDS) return null;
@@ -155,6 +159,13 @@ export function readMarketContext(json: GeminiResponse): MarketContext {
   return { status: 'ok', text, sources };
 }
 
+// Every cause looks the same to the user, so the log says which. Never the topic or the result.
+const LOG = '[briefing-chat] Market search:';
+function notRun(reason: string): MarketContext {
+  console.warn(`${LOG} not run, ${reason}`);
+  return UNAVAILABLE;
+}
+
 /** Never throws: the answer from the user's own data is already written and must still be sent. */
 export async function getMarketContext(input: {
   userId: string;
@@ -163,22 +174,36 @@ export async function getMarketContext(input: {
   now: Date;
 }): Promise<MarketContext> {
   const ledger = getAiSpendLedger();
+  if (!ledger) return UNAVAILABLE;
   const topic = safeMarketTopic(input.topic, input.companies);
-  if (!topic || !ledger) return UNAVAILABLE;
+  if (!topic) return notRun('topic_refused');
 
   const today = pacificDay(input.now);
   const turnKey = marketTurnsKey(today, input.userId);
-  if (!ledger.takeTurn(turnKey, MARKET_ANSWERS_PER_DAY)) return UNAVAILABLE;
+  if (!ledger.takeTurn(turnKey, MARKET_ANSWERS_PER_DAY)) return notRun('daily_limit');
   try {
     const json = await generateMarketSearch({
       systemPrompt: SEARCH_PROMPT,
       userPrompt: JSON.stringify({ topic, today }),
     });
-    return json ? readMarketContext(json) : UNAVAILABLE;
+    if (!json) return UNAVAILABLE;
+    const context = readMarketContext(json);
+    const candidate = json.candidates?.[0];
+    const searches = `searches=${candidate?.groundingMetadata?.webSearchQueries?.length ?? 0}`;
+    if (context.status === 'ok') {
+      console.warn(`${LOG} ok, ${searches}, sources=${context.sources.length}`);
+    } else {
+      const sources = candidate?.groundingMetadata?.groundingChunks?.length ?? 0;
+      console.warn(`${LOG} unusable, finish=${candidate?.finishReason}, ${searches}, sources=${sources}`);
+    }
+    return context;
   } catch (err) {
     // Any other failure may have been billed, so it uses one of the day's market answers.
-    if (err instanceof LlmQuotaError) ledger.returnTurn(turnKey);
-    else console.error('[briefing-chat] Market search failed', err);
+    if (err instanceof LlmQuotaError) {
+      ledger.returnTurn(turnKey);
+      return notRun(err.limit === 'provider' ? err.reason : err.limit);
+    }
+    console.error('[briefing-chat] Market search failed', err);
     return UNAVAILABLE;
   }
 }

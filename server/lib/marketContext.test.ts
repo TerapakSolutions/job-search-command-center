@@ -22,6 +22,8 @@ describe('splitMarketTopic', () => {
   it.each([
     ['bold', 'Answer.\n**MARKET_TOPIC:** platform engineer hiring'],
     ['lower case', 'Answer.\nmarket_topic: platform engineer hiring'],
+    ['same-line', 'Answer. MARKET_TOPIC: platform engineer hiring'],
+    ['bold same-line', 'Answer. **MARKET_TOPIC:** platform engineer hiring'],
     ['Windows line ends', 'Answer.\r\nMARKET_TOPIC: platform engineer hiring\r\n'],
   ])('reads a %s marker, and never shows it', (_name, raw) => {
     expect(splitMarketTopic(raw)).toEqual({ answer: 'Answer.', topic: 'platform engineer hiring' });
@@ -51,6 +53,9 @@ describe('safeMarketTopic', () => {
     ['AI/ML engineer job market', 'AI ML engineer job market'],
     ['full-stack engineer hiring', 'full stack engineer hiring'],
     ['Node.js developer demand', 'Node js developer demand'],
+    ['platform engineer hiring.', 'platform engineer hiring'],
+    ['"platform engineer hiring"', 'platform engineer hiring'],
+    ['“platform engineer hiring.”', 'platform engineer hiring'],
   ])('allows %p', (topic, expected) => {
     expect(safeMarketTopic(topic, companies)).toBe(expected);
   });
