@@ -104,7 +104,7 @@ export function pipelineNumbers(
     rolesByStage: countByStage(roles),
     responseRate: {
       measures:
-        'Applied roles that reached, or have scheduled, a recruiter screen, interview or offer. It is a minimum, because a role closed after only a screen does not count as reached. leftOutWithNoAppliedDate counts roles that reached a screen with no applied date: they are not in the rate, since a recruiter may have made contact first. So rolesInRate is not every role applied to. The Activity page counts any inbound message as a response, so its rate can differ.',
+        'Applied roles that reached, or have scheduled, a recruiter screen, interview or offer. It is a minimum, because a role closed after only a screen does not count as reached. leftOutWithNoAppliedDate counts roles that reached a screen with no applied date: they are not in the rate, since a recruiter may have made contact first. So rolesInRate is not every role applied to, and it can include a closed role the user never applied to. The Activity page counts any inbound message as a response, so its rate can differ.',
       ...rate(pastSaved),
     },
     appliedInLast4Weeks: period(recentFrom, today),
@@ -119,7 +119,6 @@ export function pipelineNumbers(
     notRecorded: [
       'how each application was made, such as cold, referral or recruiter',
       'the earlier stages a role went through',
-      'job market data',
     ],
   };
 }

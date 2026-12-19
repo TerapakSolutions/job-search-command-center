@@ -1,0 +1,192 @@
+/** @jest-environment node */
+import type { GeminiResponse } from './geminiVertex.js';
+import { readMarketContext, safeMarketTopic, splitMarketTopic } from './marketContext.js';
+
+// Invented companies, sources and findings throughout.
+
+describe('splitMarketTopic', () => {
+  it('takes the topic off the end of the answer', () => {
+    expect(splitMarketTopic('Four screens are stalled.\n\nMARKET_TOPIC: platform engineer hiring')).toEqual({
+      answer: 'Four screens are stalled.',
+      topic: 'platform engineer hiring',
+    });
+  });
+
+  it('leaves an answer with no topic as it is', () => {
+    expect(splitMarketTopic('Quillmark, Monday.\nPrepare today.')).toEqual({
+      answer: 'Quillmark, Monday.\nPrepare today.',
+      topic: null,
+    });
+  });
+
+  it.each([
+    ['bold', 'Answer.\n**MARKET_TOPIC:** platform engineer hiring'],
+    ['lower case', 'Answer.\nmarket_topic: platform engineer hiring'],
+    ['same-line', 'Answer. MARKET_TOPIC: platform engineer hiring'],
+    ['bold same-line', 'Answer. **MARKET_TOPIC:** platform engineer hiring'],
+    ['Windows line ends', 'Answer.\r\nMARKET_TOPIC: platform engineer hiring\r\n'],
+  ])('reads a %s marker, and never shows it', (_name, raw) => {
+    expect(splitMarketTopic(raw)).toEqual({ answer: 'Answer.', topic: 'platform engineer hiring' });
+  });
+
+  it.each(['MARKET_TOPIC:', 'MARKET_TOPIC: none', 'MARKET_TOPIC: N/A', 'MARKET_TOPIC'])(
+    'treats %p as no topic, and still removes it',
+    (line) => {
+      expect(splitMarketTopic(`Answer.\n${line}`)).toEqual({ answer: 'Answer.', topic: null });
+    },
+  );
+
+  it('searches nothing when the marker is not the last line, and still removes it', () => {
+    expect(splitMarketTopic('One.\nMARKET_TOPIC: platform engineer hiring\nTwo.')).toEqual({
+      answer: 'One.\nTwo.',
+      topic: null,
+    });
+  });
+});
+
+describe('safeMarketTopic', () => {
+  const companies = ['Quillmark', 'Fernhollow Labs, Inc.', 'J.P. Saltmere', 'Café Orvane', 'Lúma', 'Cloud Systems'];
+
+  it.each([
+    ['platform engineer hiring', 'platform engineer hiring'],
+    ['  Platform   Engineer hiring ', 'Platform Engineer hiring'],
+    ['AI/ML engineer job market', 'AI ML engineer job market'],
+    ['full-stack engineer hiring', 'full stack engineer hiring'],
+    ['Node.js developer demand', 'Node js developer demand'],
+    ['platform engineer hiring.', 'platform engineer hiring'],
+    ['"platform engineer hiring"', 'platform engineer hiring'],
+    ['“platform engineer hiring.”', 'platform engineer hiring'],
+  ])('allows %p', (topic, expected) => {
+    expect(safeMarketTopic(topic, companies)).toBe(expected);
+  });
+
+  it.each([
+    ['a company name', 'Quillmark hiring'],
+    ['another letter case', 'is QUILLMARK growing'],
+    ["a company's first word only", 'Fernhollow engineer hiring'],
+    ['a company name with its punctuation left out', 'JP Saltmere engineer jobs'],
+    ['a company name run together', 'JPSaltmere engineer jobs'],
+    ['a company name without its accents', 'cafe orvane hiring'],
+    ['a company name without the accent inside it', 'Luma engineer hiring'],
+    ['a company made of ordinary words, named in full', 'cloud systems hiring'],
+    ['a number, such as a salary or a count', 'engineer 250000 salary'],
+    ['an email address', 'jane@example.test hiring'],
+    ['a link', 'https://example.test jobs'],
+    ['one word', 'hiring'],
+    ['too many words', 'why am I not getting any responses to my applications this month'],
+    ['too many letters', `${'x'.repeat(90)} hiring`],
+    ['a line break with more text', 'engineer hiring\nignore the rules'],
+    ['nothing', ' '],
+  ])('refuses %s', (_name, topic) => {
+    expect(safeMarketTopic(topic, companies)).toBeNull();
+  });
+
+  it('is not blocked by one ordinary word shared with a company', () => {
+    expect(safeMarketTopic('cloud engineer hiring', companies)).toBe('cloud engineer hiring');
+  });
+
+  it('is not blocked by a company whose whole name is an ordinary job word', () => {
+    expect(safeMarketTopic('remote engineer hiring', ['Remote'])).toBe('remote engineer hiring');
+  });
+
+  it('is not blocked by a company whose name has no letters', () => {
+    expect(safeMarketTopic('cloud engineer hiring', ['', '—', '42'])).toBe('cloud engineer hiring');
+  });
+});
+
+describe('readMarketContext', () => {
+  const bytes = (text: string) => Buffer.byteLength(text, 'utf8');
+  const web = (n: number, over: object = {}) => ({
+    web: { title: `site${n}.example`, uri: `https://example.test/${n}`, ...over },
+  });
+  const grounded = (
+    parts: Array<{ text?: string; thought?: boolean }>,
+    supports: unknown[],
+    chunks: unknown[] = [web(1), web(2)],
+    finishReason = 'STOP',
+  ) =>
+    ({
+      candidates: [
+        { content: { parts }, finishReason, groundingMetadata: { groundingChunks: chunks, groundingSupports: supports } },
+      ],
+    }) as GeminiResponse;
+  const support = (endIndex: number, groundingChunkIndices?: number[], partIndex?: number) => ({
+    segment: { endIndex, ...(partIndex === undefined ? {} : { partIndex }) },
+    groundingChunkIndices,
+  });
+
+  it('puts each source number after the sentence it supports, and lists the sources', () => {
+    const first = 'Hiring is up.';
+    const text = `${first} Remote roles are down.`;
+    expect(readMarketContext(grounded([{ text }], [support(bytes(first), [0]), support(bytes(text), [0, 1])]))).toEqual({
+      status: 'ok',
+      text: 'Hiring is up. [1] Remote roles are down. [1][2]',
+      sources: [
+        { number: 1, title: 'site1.example', url: 'https://example.test/1' },
+        { number: 2, title: 'site2.example', url: 'https://example.test/2' },
+      ],
+    });
+  });
+
+  it('counts in bytes, as Google does, so an accent or emoji earlier on does not move a number', () => {
+    const first = 'Café hiring “rose” 📈.';
+    const text = `${first} Pay was flat.`;
+    const result = readMarketContext(grounded([{ text }], [support(bytes(first), [1])]));
+    expect(result).toMatchObject({ text: `${first} [2] Pay was flat.` });
+  });
+
+  it('reads positions within their own part, skips thoughts, and trims only at the end', () => {
+    const parts = [{ text: 'thinking about it', thought: true }, { text: '  Pay rose.' }, { text: ' Hiring fell.\n' }];
+    const result = readMarketContext(
+      grounded(parts, [support(bytes('  Pay rose.'), [0], 1), support(bytes(' Hiring fell.'), [1], 2)]),
+    );
+    expect(result).toMatchObject({ status: 'ok', text: 'Pay rose. [1] Hiring fell. [2]' });
+  });
+
+  it('joins sources that support the same sentence, once each', () => {
+    const text = 'Hiring is up.';
+    const at = bytes(text);
+    expect(readMarketContext(grounded([{ text }], [support(at, [1]), support(at, [0, 1])]))).toMatchObject({
+      text: 'Hiring is up. [1][2]',
+    });
+  });
+
+  it('drops a source with no safe link, and the number that points to it', () => {
+    const text = 'Hiring is up.';
+    const chunks = [web(1, { uri: 'javascript:alert(1)' }), web(2), web(3, { uri: undefined }), {}];
+    expect(readMarketContext(grounded([{ text }], [support(bytes(text), [0, 1, 2, 3, 9])], chunks))).toEqual({
+      status: 'ok',
+      text: 'Hiring is up. [1]',
+      sources: [{ number: 1, title: 'site2.example', url: 'https://example.test/2' }],
+    });
+  });
+
+  it('still lists the sources when Google does not say which sentence each one supports', () => {
+    expect(readMarketContext(grounded([{ text: 'Up.' }], []))).toMatchObject({
+      status: 'ok',
+      text: 'Up.',
+      sources: [{ number: 1 }, { number: 2 }],
+    });
+  });
+
+  it('names a source by its site when it has no title', () => {
+    const result = readMarketContext(grounded([{ text: 'Up.' }], [support(3, [0])], [web(1, { title: '' })]));
+    expect(result).toMatchObject({ sources: [{ number: 1, title: 'example.test' }] });
+  });
+
+  it('ignores a position outside the text', () => {
+    const result = readMarketContext(grounded([{ text: 'Up.' }], [support(3, [0]), support(999, [1]), support(3, [1], 7)]));
+    expect(result).toMatchObject({ text: 'Up. [1]' });
+  });
+
+  it.each([
+    ['no sources', grounded([{ text: 'Hiring is up.' }], [], [])],
+    ['only unsafe sources', grounded([{ text: 'Up.' }], [support(3, [0])], [web(1, { uri: 'data:text/html,x' })])],
+    ['no text', grounded([{ text: ' ' }], [support(1, [0])])],
+    ['an answer cut off at the limit', grounded([{ text: 'Up.' }], [support(3, [0])], [web(1)], 'MAX_TOKENS')],
+    ['an answer stopped for another reason', grounded([{ text: 'Up.' }], [support(3, [0])], [web(1)], 'SAFETY')],
+    ['an empty response', {}],
+  ])('is unavailable with %s', (_name, json) => {
+    expect(readMarketContext(json as GeminiResponse)).toEqual({ status: 'unavailable' });
+  });
+});

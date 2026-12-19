@@ -32,7 +32,7 @@ function send(text: string) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockAccess.mockResolvedValue(true);
-  mockAsk.mockResolvedValue('Quillmark, Monday.');
+  mockAsk.mockResolvedValue({ answer: 'Quillmark, Monday.' });
 });
 
 it.each([
@@ -49,7 +49,7 @@ it.each([
 it('always shows the AI guidance notice: before a question, after an answer and after an error', async () => {
   const notice = () =>
     expect(screen.getByRole('note')).toHaveTextContent(
-      'AI guidance, not advice to rely on. Facts come from your brief and pipeline data; suggestions are the AI\'s own. Both can be wrong, so check important details before you act.',
+      'AI guidance, not advice to rely on. Facts about your search come from your brief and pipeline data. Market context comes from Google Search. Suggestions are the AI\'s own. Any of it can be wrong, so check important details before you act.',
     );
   await open();
   notice();
@@ -74,7 +74,7 @@ it("suggests the brief's first 3 actions, not its goal messages", async () => {
 });
 
 it('sends the question with the last 6 turns, and shows the answer as plain text', async () => {
-  mockAsk.mockImplementation(async (_id: string, q: string) => `<b>re ${q}</b>`);
+  mockAsk.mockImplementation(async (_id: string, q: string) => ({ answer: `<b>re ${q}</b>` }));
   await open();
   for (let i = 1; i <= 8; i++) {
     send(`q${i}`);
@@ -104,4 +104,55 @@ it.each([
   send('What next?');
   expect(await screen.findByRole('alert')).toHaveTextContent(text);
   expect(screen.getByLabelText('Your question')).toHaveValue('What next?');
+});
+
+describe('market context', () => {
+  const OK = {
+    answer: 'From your data: 4 screens are stalled.',
+    marketContext: {
+      status: 'ok',
+      text: '<i>Hiring is up.</i> [1]',
+      sources: [{ number: 1, title: 'jobs.example', url: 'https://example.test/jobs' }],
+    },
+  };
+
+  it('shows it in its own section after the answer, as plain text, with numbered source links', async () => {
+    mockAsk.mockResolvedValue(OK);
+    await open();
+    send('How is the market?');
+    const section = await screen.findByRole('region', { name: 'Market context from Google Search' });
+    expect(section).toHaveTextContent('<i>Hiring is up.</i> [1]');
+    expect(section).not.toHaveTextContent('4 screens are stalled');
+    const answer = screen.getByText(OK.answer);
+    expect(answer.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const link = screen.getByRole('link', { name: 'jobs.example' });
+    expect(link).toHaveAttribute('href', 'https://example.test/jobs');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link.closest('li')).toHaveTextContent('[1] jobs.example');
+  });
+
+  it("says when it isn't available, and shows nothing when it wasn't needed", async () => {
+    mockAsk.mockResolvedValue({ answer: 'First.', marketContext: { status: 'unavailable' } });
+    await open();
+    send('How is the market?');
+    expect(await screen.findByText("Market context isn't available right now.")).toBeInTheDocument();
+    mockAsk.mockResolvedValue({ answer: 'Second.' });
+    send('Next interview?');
+    await screen.findByText('Second.');
+    expect(screen.getAllByText(/Market context isn't available/)).toHaveLength(1);
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+
+  it('does not send search results back with the next question', async () => {
+    mockAsk.mockResolvedValue(OK);
+    await open();
+    send('How is the market?');
+    await screen.findByRole('region');
+    send('What next?');
+    await waitFor(() => expect(mockAsk).toHaveBeenCalledTimes(2));
+    expect(mockAsk.mock.calls[1][2]).toEqual([{ question: 'How is the market?', answer: OK.answer }]);
+    await waitFor(() => expect(screen.getAllByRole('region')).toHaveLength(2));
+  });
 });
