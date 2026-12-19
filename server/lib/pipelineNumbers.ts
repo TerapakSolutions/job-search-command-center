@@ -21,10 +21,13 @@ export interface PipelineRoleRow {
 }
 
 export interface ResponseRate {
-  applied: number;
+  /** Not every role applied to: see leftOutWithNoAppliedDate. */
+  rolesInRate: number;
   reachedScreenOrLater: number;
-  /** Null when nothing was applied to. */
+  /** Null when no role is in the rate. */
   atLeastPercent: number | null;
+  /** Reached a screen, but nothing shows the user applied. */
+  leftOutWithNoAppliedDate: number;
   tooFewToJudge: boolean;
 }
 
@@ -33,8 +36,6 @@ export interface PipelineNumbers {
   responseRate: ResponseRate & { measures: string };
   appliedInLast4Weeks: ResponseRate & { from: string; to: string };
   appliedIn4WeeksBefore: ResponseRate & { from: string; to: string };
-  /** Left out of every rate: nothing shows the user applied. */
-  reachedScreenWithNoAppliedDate: number;
   noUpdateFor14DaysExcludingOffers: Record<string, number>;
   notRecorded: string[];
 }
@@ -78,21 +79,22 @@ export function pipelineNumbers(
   // A role made from a recruiter's email starts at a later stage with no applied date. Counting it as
   // an application that got a response would push the rate above the true one.
   const notKnownApplied = (role: PipelineRoleRow) => reachedScreen(role) && !savedDay(role.dateApplied);
-  const applied = pastSaved.filter((role) => !notKnownApplied(role));
 
   const rate = (group: PipelineRoleRow[]): ResponseRate => {
-    const reached = group.filter(reachedScreen).length;
+    const inRate = group.filter((role) => !notKnownApplied(role));
+    const reached = inRate.filter(reachedScreen).length;
     return {
-      applied: group.length,
+      rolesInRate: inRate.length,
       reachedScreenOrLater: reached,
-      atLeastPercent: group.length > 0 ? Math.floor((reached / group.length) * 100) : null,
-      tooFewToJudge: group.length < MIN_TO_JUDGE,
+      atLeastPercent: inRate.length > 0 ? Math.floor((reached * 100) / inRate.length) : null,
+      leftOutWithNoAppliedDate: group.length - inRate.length,
+      tooFewToJudge: inRate.length < MIN_TO_JUDGE,
     };
   };
   const period = (from: string, to: string) => ({
     from,
     to,
-    ...rate(applied.filter((role) => appliedDay(role) >= from && appliedDay(role) <= to)),
+    ...rate(pastSaved.filter((role) => appliedDay(role) >= from && appliedDay(role) <= to)),
   });
 
   const today = pacificDay(now);
@@ -102,12 +104,11 @@ export function pipelineNumbers(
     rolesByStage: countByStage(roles),
     responseRate: {
       measures:
-        'Applied roles that reached, or have scheduled, a recruiter screen, interview or offer. A minimum: a role closed after only a screen does not count as reached, and roles that reached a screen with no applied date are left out, since a recruiter may have made contact first. The Activity page counts any inbound message as a response, so its rate can differ.',
-      ...rate(applied),
+        'Applied roles that reached, or have scheduled, a recruiter screen, interview or offer. It is a minimum, because a role closed after only a screen does not count as reached. leftOutWithNoAppliedDate counts roles that reached a screen with no applied date: they are not in the rate, since a recruiter may have made contact first. So rolesInRate is not every role applied to. The Activity page counts any inbound message as a response, so its rate can differ.',
+      ...rate(pastSaved),
     },
     appliedInLast4Weeks: period(recentFrom, today),
     appliedIn4WeeksBefore: period(addDays(recentFrom, -PERIOD_DAYS), addDays(recentFrom, -1)),
-    reachedScreenWithNoAppliedDate: pastSaved.filter(notKnownApplied).length,
     // The brief's own rule for an inactive role. They can differ only in the 14 days after the March
     // clock change, when the brief is a day late.
     noUpdateFor14DaysExcludingOffers: countByStage(

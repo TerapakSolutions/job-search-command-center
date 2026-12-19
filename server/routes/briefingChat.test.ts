@@ -202,7 +202,8 @@ describe('which brief, and what is sent', () => {
     expect(system).toMatch(/don't call a rate high, low or typical/i);
     expect(system).toMatch(/mention a difference from the brief only when both figures measure the same thing/i);
     expect(system).toMatch(/"at least"/);
-    expect(system).toMatch(/if reachedScreenWithNoAppliedDate is above 0, say how many roles the rate leaves out/i);
+    expect(system).toMatch(/when you give a response rate.*if its leftOutWithNoAppliedDate is above 0, say how many roles it leaves out/i);
+    expect(system).toMatch(/recent applications have had less time.*don't call the difference a real rise or drop/i);
     expect(system).toMatch(/too early to call a pattern/i);
     expect(system).toMatch(/two or three next steps/i);
     expect(system).toMatch(/name what's missing/i);
@@ -216,9 +217,9 @@ describe('which brief, and what is sent', () => {
     expect((await ask()).status).toBe(200);
     expect(JSON.parse(sentPrompt().user).data.pipelineNumbers).toMatchObject({
       rolesByStage: { interviewing: 1, rejected: 1 },
-      responseRate: { applied: 2, reachedScreenOrLater: 1 },
-      appliedInLast4Weeks: { applied: 1 },
-      appliedIn4WeeksBefore: { applied: 1 },
+      responseRate: { rolesInRate: 2, reachedScreenOrLater: 1 },
+      appliedInLast4Weeks: { rolesInRate: 1 },
+      appliedIn4WeeksBefore: { rolesInRate: 1 },
     });
     expect(sentPrompt().user).not.toContain('CLOSED-CO'); // counted, not named
   });

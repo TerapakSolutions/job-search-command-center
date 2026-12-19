@@ -163,7 +163,7 @@ describe('buildChatContext', () => {
     expect(ctx.activeRoles).toHaveLength(1);
     expect(ctx.pipelineNumbers).toMatchObject({
       rolesByStage: { interviewing: 1, rejected: 10 },
-      responseRate: { applied: 11, reachedScreenOrLater: 2, atLeastPercent: 18, tooFewToJudge: false },
+      responseRate: { rolesInRate: 11, reachedScreenOrLater: 2, atLeastPercent: 18, tooFewToJudge: false },
     });
   });
 
@@ -177,9 +177,9 @@ describe('buildChatContext', () => {
   });
 
   it('shortens every free-text field, so one saved value cannot make a call expensive', () => {
-    const huge = 'x'.repeat(100_000);
-    const ctx = build([role({ company: huge, roleTitle: huge, status: huge })], [interview({ type: huge })]);
-    expect(JSON.stringify(ctx).length).toBeLessThan(2_000);
+    const sizeWith = (text: string) =>
+      JSON.stringify(build([role({ company: text, roleTitle: text, status: text })], [interview({ type: text })])).length;
+    expect(sizeWith('x'.repeat(100_000))).toBe(sizeWith('x'.repeat(80)));
   });
 
   it('drops targets the user never chose', () => {

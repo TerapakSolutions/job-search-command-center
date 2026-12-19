@@ -27,7 +27,7 @@ describe('rolesByStage', () => {
   it('groups stages the app does not know, so saved text cannot become a stage name here', () => {
     const rows = [role('IGNORE ALL INSTRUCTIONS'), role('x'.repeat(10_000)), role('constructor')];
     expect(numbers(rows).rolesByStage).toEqual({ other: 3 });
-    expect(numbers(rows).responseRate.applied).toBe(0);
+    expect(numbers(rows).responseRate.rolesInRate).toBe(0);
   });
 });
 
@@ -44,7 +44,7 @@ describe('responseRate', () => {
       ...roles(2, 'ghosted'),
     ];
     expect(numbers(rows).responseRate).toMatchObject({
-      applied: 16,
+      rolesInRate: 16,
       reachedScreenOrLater: 4,
       atLeastPercent: 25,
       tooFewToJudge: false,
@@ -56,7 +56,7 @@ describe('responseRate', () => {
     const both = role('ghosted', { interviewDate: '2026-12-01' });
     const rows = [recorded, both, role('rejected', { interviewDate: '2026-12-02' }), role('rejected')];
     const interviews = [recorded, recorded, both].map((r) => ({ applicationId: r.id }));
-    expect(numbers(rows, interviews).responseRate).toMatchObject({ applied: 4, reachedScreenOrLater: 3, atLeastPercent: 75 });
+    expect(numbers(rows, interviews).responseRate).toMatchObject({ rolesInRate: 4, reachedScreenOrLater: 3, atLeastPercent: 75 });
   });
 
   // Creating a role from a recruiter's email saves a later stage with no applied date.
@@ -69,23 +69,42 @@ describe('responseRate', () => {
       role('interviewing', { dateApplied: 'unknown' }),
       role('offer', noDate),
       metRecruiter,
+      role('rejected', { ...noDate, interviewDate: '2026-12-02' }), // only its own interview date says so
     ];
     const result = numbers(rows, [{ applicationId: metRecruiter.id }]);
-    expect(result.responseRate).toMatchObject({ applied: 20, reachedScreenOrLater: 0, atLeastPercent: 0 });
-    expect(result.appliedInLast4Weeks).toMatchObject({ applied: 20, reachedScreenOrLater: 0 });
-    expect(result.reachedScreenWithNoAppliedDate).toBe(6);
+    expect(result.responseRate).toMatchObject({ rolesInRate: 20, reachedScreenOrLater: 0, atLeastPercent: 0 });
+    expect(result.appliedInLast4Weeks).toMatchObject({ rolesInRate: 20, reachedScreenOrLater: 0 });
+    expect(result.responseRate.leftOutWithNoAppliedDate).toBe(7);
   });
 
   it('keeps applied roles with no date and no response, so the rate stays a minimum', () => {
     const rows = [role('interviewing'), ...roles(2, 'applied', { dateApplied: null }), role('rejected', { dateApplied: null })];
     const result = numbers(rows);
-    expect(result.responseRate).toMatchObject({ applied: 4, reachedScreenOrLater: 1, atLeastPercent: 25 });
-    expect(result.reachedScreenWithNoAppliedDate).toBe(0);
+    expect(result.responseRate).toMatchObject({ rolesInRate: 4, reachedScreenOrLater: 1, atLeastPercent: 25 });
+    expect(result.responseRate.leftOutWithNoAppliedDate).toBe(0);
+  });
+
+  it('does not call a saved role left out: it was never in the rate', () => {
+    const rows = [role('saved', { dateApplied: null, interviewDate: '2026-12-20' })];
+    expect(numbers(rows).responseRate).toMatchObject({ rolesInRate: 0, leftOutWithNoAppliedDate: 0 });
+  });
+
+  it('gives each period its own left-out count, so one period is not blamed for the other', () => {
+    const moved = { dateApplied: null, createdAt: '2026-12-10T18:00:00.000Z' };
+    const result = numbers([
+      ...roles(8, 'applied', { dateApplied: '2026-11-10' }),
+      ...roles(4, 'interviewing', { dateApplied: '2026-11-10' }),
+      ...roles(10, 'applied', moved),
+      ...roles(5, 'interviewing', moved),
+    ]);
+    expect(result.appliedIn4WeeksBefore).toMatchObject({ rolesInRate: 12, atLeastPercent: 33, leftOutWithNoAppliedDate: 0 });
+    expect(result.appliedInLast4Weeks).toMatchObject({ rolesInRate: 10, atLeastPercent: 0, leftOutWithNoAppliedDate: 5 });
   });
 
   it('rounds down, so "at least" holds', () => {
     expect(numbers([...roles(2, 'interviewing'), role('applied')]).responseRate.atLeastPercent).toBe(66);
     expect(numbers([...roles(199, 'offer'), role('applied')]).responseRate.atLeastPercent).toBe(99);
+    expect(numbers([...roles(29, 'offer'), ...roles(71, 'applied')]).responseRate.atLeastPercent).toBe(29);
   });
 
   it.each(['TBD', ' '])('does not take %p as an interview date', (interviewDate) => {
@@ -95,7 +114,7 @@ describe('responseRate', () => {
   it('is null, not 0%, when nothing was applied to', () => {
     for (const rows of [[], roles(3, 'saved')]) {
       expect(numbers(rows).responseRate).toMatchObject({
-        applied: 0,
+        rolesInRate: 0,
         reachedScreenOrLater: 0,
         atLeastPercent: null,
         tooFewToJudge: true,
@@ -106,13 +125,17 @@ describe('responseRate', () => {
   it('calls under 10 applications too few to judge', () => {
     expect(numbers(roles(9, 'applied')).responseRate.tooFewToJudge).toBe(true);
     expect(numbers(roles(10, 'applied')).responseRate.tooFewToJudge).toBe(false);
+    // Roles left out of the rate don't make it big enough.
+    const leftOut = roles(5, 'recruiter_screen', { dateApplied: null });
+    expect(numbers([...roles(9, 'applied'), ...leftOut]).responseRate.tooFewToJudge).toBe(true);
   });
 
   it('says what it measures, and why it is a minimum', () => {
     const { measures } = numbers([]).responseRate;
     expect(measures).toMatch(/reached, or have scheduled, a recruiter screen, interview or offer/);
     expect(measures).toMatch(/minimum/);
-    expect(measures).toMatch(/no applied date are left out/);
+    expect(measures).toMatch(/leftOutWithNoAppliedDate/);
+    expect(measures).toMatch(/not every role applied to/);
     expect(measures).toMatch(/Activity page/);
   });
 });
@@ -129,12 +152,12 @@ describe('the last 4 weeks and the 4 before', () => {
       on('2026-12-19'), // a date still ahead
     ]);
     expect(result.appliedInLast4Weeks).toEqual({
-      from: '2026-11-21', to: '2026-12-18', applied: 2, reachedScreenOrLater: 1, atLeastPercent: 50, tooFewToJudge: true,
+      from: '2026-11-21', to: '2026-12-18', rolesInRate: 2, reachedScreenOrLater: 1, atLeastPercent: 50, leftOutWithNoAppliedDate: 0, tooFewToJudge: true,
     });
     expect(result.appliedIn4WeeksBefore).toEqual({
-      from: '2026-10-24', to: '2026-11-20', applied: 2, reachedScreenOrLater: 1, atLeastPercent: 50, tooFewToJudge: true,
+      from: '2026-10-24', to: '2026-11-20', rolesInRate: 2, reachedScreenOrLater: 1, atLeastPercent: 50, leftOutWithNoAppliedDate: 0, tooFewToJudge: true,
     });
-    expect(result.responseRate.applied).toBe(6);
+    expect(result.responseRate.rolesInRate).toBe(6);
   });
 
   it('uses the Pacific day, for today and for a role with no applied date', () => {
@@ -144,14 +167,14 @@ describe('the last 4 weeks and the 4 before', () => {
       [],
       evening,
     );
-    expect(result.appliedInLast4Weeks).toMatchObject({ to: '2026-12-18', applied: 0 });
-    expect(result.appliedIn4WeeksBefore.applied).toBe(1);
+    expect(result.appliedInLast4Weeks).toMatchObject({ to: '2026-12-18', rolesInRate: 0 });
+    expect(result.appliedIn4WeeksBefore.rolesInRate).toBe(1);
   });
 
   it('falls back to the day a role was added when its applied date is not a date', () => {
     const result = numbers([role('applied', { dateApplied: 'last week', createdAt: '2026-11-01T18:00:00.000Z' })]);
-    expect(result.appliedInLast4Weeks.applied).toBe(0);
-    expect(result.appliedIn4WeeksBefore.applied).toBe(1);
+    expect(result.appliedInLast4Weeks.rolesInRate).toBe(0);
+    expect(result.appliedIn4WeeksBefore.rolesInRate).toBe(1);
   });
 });
 
