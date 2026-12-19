@@ -73,6 +73,23 @@ it("suggests the brief's first 3 actions, not its goal messages", async () => {
   expect(mockAsk).toHaveBeenCalledWith('brief-1', `How should I approach this: ${ACTIONS[0]}`, []);
 });
 
+it('offers the same two starter questions first, and sends them word for word', async () => {
+  const starters = ["What's my next interview?", 'How do you feel about the market signals?'];
+  await open();
+  const buttons = screen.getAllByRole('button').map((button) => button.textContent);
+  expect(buttons).toEqual([...starters, ...ACTIONS.slice(0, 3), 'Send']);
+  for (const [index, starter] of starters.entries()) {
+    fireEvent.click(screen.getByRole('button', { name: starter }));
+    await waitFor(() => expect(screen.getAllByText('Quillmark, Monday.')).toHaveLength(index + 1));
+    expect(mockAsk.mock.calls[index][1]).toBe(starter);
+  }
+});
+
+it('offers the starter questions when the brief has no actions', async () => {
+  await open([]);
+  expect(screen.getAllByRole('button')).toHaveLength(3);
+});
+
 it('sends the question with the last 6 turns, and shows the answer as plain text', async () => {
   mockAsk.mockImplementation(async (_id: string, q: string) => ({ answer: `<b>re ${q}</b>` }));
   await open();
