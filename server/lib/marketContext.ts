@@ -88,14 +88,15 @@ const UNAVAILABLE: MarketContext = { status: 'unavailable' };
 
 /**
  * Splits the text after a marker into the topic and any sentence that follows it. "U.S. engineers"
- * reads on, but only into a small letter: "in the U.S. Call Dana" is a new sentence.
+ * reads on, but only into small letters with no name after them: "in the U.S. Call Dana" is a new
+ * sentence. So is "U.S. Software Engineer", which can't be told from one.
  */
 function readTopic(text: string): { topic: string; after: string } {
   let end = text.length;
   let after = '';
   for (const stop of text.matchAll(SENTENCE_END)) {
     const next = stop.index + stop[0].length;
-    if (ABBREVIATION.test(text.slice(0, stop.index)) && /[a-z]/.test(text[next])) continue;
+    if (ABBREVIATION.test(text.slice(0, stop.index)) && /^[a-z](?!.*\b[A-Z][a-z])/.test(text.slice(next))) continue;
     end = stop.index;
     after = text.slice(next);
     break;
@@ -109,7 +110,11 @@ function readTopic(text: string): { topic: string; after: string } {
  * anything follows it, that text stays in the answer and nothing is searched.
  */
 export function splitMarketTopic(raw: string): { answer: string; topic: string | null } {
-  const text = raw.replace(/\r\n/g, '\n').trim();
+  const text = raw
+    .replace(/\r\n/g, '\n')
+    .trim()
+    // A last line of only the marker and plain words has just lost its colon.
+    .replace(/(^|\n)([ \t*_`]*MARKET_TOPIC[*_`]*)[ \t]+(?=[A-Za-z][A-Za-z /-]*$)/, '$1$2: ');
   let last = '';
   const answer = text
     .replace(TOPIC_MARKER, (match: string, lineStart: string | undefined, rest: string | undefined, offset: number) => {

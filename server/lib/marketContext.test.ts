@@ -29,6 +29,8 @@ describe('splitMarketTopic', () => {
     ['list', 'Answer.\n- MARKET_TOPIC: platform engineer hiring'],
     ['numbered', 'Answer.\n1. MARKET_TOPIC: platform engineer hiring'],
     ['code', 'Answer.\n`MARKET_TOPIC: platform engineer hiring`'],
+    ['no-colon', 'Answer.\nMARKET_TOPIC platform engineer hiring'],
+    ['bold no-colon', 'Answer.\n**MARKET_TOPIC** platform engineer hiring'],
     ['quoted', 'Answer. (MARKET_TOPIC: platform engineer hiring)'],
     ['Windows line ends', 'Answer.\r\nMARKET_TOPIC: platform engineer hiring\r\n'],
   ])('reads a %s marker, and never shows it', (_name, raw) => {
@@ -46,6 +48,7 @@ describe('splitMarketTopic', () => {
     'I cannot add a MARKET_TOPIC line because this is about your pipeline. Your next interview is Monday.',
     'Your next interview is Monday (no MARKET_TOPIC needed).',
     'This needs no MARKET_TOPIC line',
+    'MARKET_TOPIC lines are not needed here.',
     'I left out "MARKET_TOPIC: platform engineer hiring" here. Your interview is Monday.',
     'Market topic is not something the data covers.',
     'Your next interview is Monday. "MARKET_TOPIC: platform engineer hiring" was left out.',
@@ -70,7 +73,11 @@ describe('splitMarketTopic', () => {
     ['Answer.\nMARKET_TOPIC: jobs using R. Call them back.', 'Answer.\nCall them back.'],
     ['Answer. MARKET_TOPIC: demand for R. Your interview is Monday.', 'Answer. Your interview is Monday.'],
     ['Answer.\nMARKET_TOPIC: hiring in the U.S. Call Dana Monday', 'Answer.\nCall Dana Monday'],
+    ['Answer.\nMARKET_TOPIC: engineer hiring. call them back.', 'Answer.\ncall them back.'],
     ['Answer.\nMARKET_TOPIC: remote work vs. Dana Whitlow', 'Answer.\nDana Whitlow'],
+    ['Answer.\nMARKET_TOPIC: hiring in the U.S. call Dana Monday', 'Answer.\ncall Dana Monday'],
+    // Can't be told from a new sentence, so it isn't searched either.
+    ['Answer.\nMARKET_TOPIC: U.S. Software Engineer Hiring', 'Answer.\nSoftware Engineer Hiring'],
   ])('never takes a sentence after an abbreviation into the topic: %p', (raw, answer) => {
     expect(splitMarketTopic(raw)).toEqual({ answer, topic: null });
   });
@@ -91,7 +98,7 @@ describe('splitMarketTopic', () => {
     expect(splitMarketTopic('One. MARKET_TOPIC: engineer hiring\nTwo.')).toEqual({ answer: 'One.\nTwo.', topic: null });
   });
 
-  it.each(['Node.js developer demand', 'software hiring in the U.S', 'remote vs. hybrid hiring', 'Jr. engineer hiring', 'U.S. software engineer hiring', 'Sr. platform engineer hiring'])(
+  it.each(['Node.js developer demand', 'software hiring in the U.S', 'remote vs. hybrid hiring', 'Jr. engineer hiring', 'U.S. engineer hiring in AI', 'U.S. software engineer hiring', 'Sr. platform engineer hiring'])(
     'keeps a dot inside the topic: %p',
     (topic) => {
       expect(splitMarketTopic(`Answer.\nMARKET_TOPIC: ${topic}`)).toEqual({ answer: 'Answer.', topic });
