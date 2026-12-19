@@ -6,6 +6,7 @@ import {
   contactsApi,
   clearAllRemote,
   loadAllData,
+import { pacificToday } from '../lib/dates';
 } from '../api/jobSearchClient';
 import { getPersistenceMode, isDemoMode } from '../api/persistence';
 import { isUnauthorized } from '../api/http';
@@ -209,7 +210,12 @@ const storeCreator = (
   },
 
   moveApplication: (id, status) => {
-    get().updateApplication(id, { status });
+    const existing = get().applications.find((app) => app.id === id);
+    const updates: Partial<Application> = { status };
+    if (status === 'applied' && !existing?.dateApplied) {
+      updates.dateApplied = pacificToday();
+    }
+    get().updateApplication(id, updates);
   },
 
   addContact: (input) => {

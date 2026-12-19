@@ -17,6 +17,7 @@ interface CrudRouterOptions<TInsert extends Record<string, unknown>> {
   buildUpdate: (
     body: Record<string, unknown>,
     timestamp: string,
+    existing?: Record<string, unknown>,
   ) => Partial<TInsert>;
   /** Runs after a row is created, with the stored row, in the same transaction (optional). */
   afterCreate?: (row: Record<string, unknown>, userId: string) => void;
@@ -103,7 +104,7 @@ export function createCrudRouter<TInsert extends Record<string, unknown>>({
       return;
     }
     const timestamp = nowIso();
-    const updates = buildUpdate(req.body, timestamp);
+    const updates = buildUpdate(req.body, timestamp, existing[0] as Record<string, unknown>);
     db.update(table)
       .set(updates)
       .where(byIdAndUser(idCol, userIdCol, id, userId))

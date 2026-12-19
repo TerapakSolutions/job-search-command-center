@@ -93,3 +93,15 @@ export function formatDateTime(value: string | null): string {
 export function todayIso(): string {
   return startOfDay(new Date()).toISOString();
 }
+
+const pacificDateFormatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Los_Angeles',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** YYYY-MM-DD in America/Los_Angeles (matches server pacificDay). */
+export function pacificToday(at: Date = new Date()): string {
+  return pacificDateFormatter.format(at);
+}
