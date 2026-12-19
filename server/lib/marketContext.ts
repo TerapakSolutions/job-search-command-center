@@ -25,13 +25,13 @@ const MIN_SEARCH_MS = 5_000;
 /**
  * The topic marker, where the AI is asked to put it: at the start of a line, or after a finished
  * sentence. It needs its colon (or nothing at all after it), so a sentence that only mentions the
- * marker is left alone. The topic stops at the end of its own sentence: a stop after 4 or more
- * letters, so not at "U.S." or "Sr.".
+ * marker is left alone. The topic stops at the end of its own sentence, but not at
+ * "U.S.", "Sr.", "Jr." or "vs.".
  */
 const CLOSERS = `["'”’)\\]*_\`]*`;
 const TOPIC_MARKER = new RegExp(
   `(?:(^(?:[ \\t\\-*#>•(\\["“_\`]|\\d+[.)])*)|(?<=[.!?]${CLOSERS})[ \\t]*[*_\`"“(\\[]*)` +
-    `MARKET[_ ]TOPIC[*_\`]*[ \\t]*(?::(.*?)(?:[.!?]?${CLOSERS}[ \\t]*$|(?<=[a-z]{4})[.!?]${CLOSERS}(?=\\s))|$)\\n?`,
+    `MARKET[_ ]TOPIC[*_\`]*[ \\t]*(?::(.*?)(?:[.!?]?${CLOSERS}[ \\t]*$|(?<!\\b(?:[a-z]|sr|jr|vs))[.!?]${CLOSERS}(?=\\s))|$)\\n?`,
   'gim',
 );
 
@@ -109,17 +109,19 @@ function wordsOf(text: string): string[] {
 
 function namesCompany(topicWords: string[], company: string): boolean {
   const name = wordsOf(company).filter((word) => !COMPANY_SUFFIXES.has(word));
+  const fullName = name.join('');
+  const severalWords = name.length > 1;
   if (name[0] === 'the') name.shift();
   while (['group', 'company', 'companies', 'holdings'].includes(name[name.length - 1])) name.pop();
-  if (name.length === 0) return false;
 
   // Every run of whole topic words, joined: "harbor lantern" also matches "HarborLantern".
   const runs = new Set<string>();
   for (let from = 0; from < topicWords.length; from++) {
     for (let to = from + 1; to <= topicWords.length; to++) runs.add(topicWords.slice(from, to).join(''));
   }
+  if (severalWords && runs.has(fullName)) return true;
   if (name.some((word) => word.length > 1 && !ORDINARY_WORDS.has(word) && runs.has(word))) return true;
-  // Only ordinary words: the name in full, unless it is a single job word such as "Remote".
+  // Only ordinary words: what is left of the name, unless it is a single job word such as "Remote".
   return !(name.length === 1 && ORDINARY_WORDS.has(name[0])) && runs.has(name.join(''));
 }
 

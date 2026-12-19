@@ -52,12 +52,15 @@ describe('splitMarketTopic', () => {
     expect(splitMarketTopic(raw)).toEqual({ answer: raw, topic: null });
   });
 
-  it('keeps a sentence that follows the topic on the same line, and searches nothing', () => {
-    expect(splitMarketTopic('Answer. MARKET_TOPIC: engineer hiring. Your interview is Monday.')).toEqual({
-      answer: 'Answer. Your interview is Monday.',
-      topic: null,
-    });
-  });
+  it.each(['engineer hiring', 'platform engineer pay', 'engineers in AI'])(
+    'keeps a sentence that follows the topic %p on the same line, and searches nothing',
+    (topic) => {
+      expect(splitMarketTopic(`Answer. MARKET_TOPIC: ${topic}. Your interview is Monday.`)).toEqual({
+        answer: 'Answer. Your interview is Monday.',
+        topic: null,
+      });
+    },
+  );
 
   it.each(['Node.js developer demand', 'U.S. software engineer hiring', 'Sr. platform engineer hiring'])(
     'keeps a dot inside the topic: %p',
@@ -130,7 +133,11 @@ describe('safeMarketTopic', () => {
     ['Harbor-Lantern', 'HarborLantern hiring'],
     ['Quillmark', "Quillmark's hiring"],
     ['The Cloud Systems Group', 'Cloud Systems hiring'],
-  ])('refuses a short form of %p: %p', (company, topic) => {
+    ['Cloud Company', 'Cloud Company hiring'],
+    ['The Engineering Group', 'The Engineering Group hiring'],
+    ['Health Holdings', 'Health Holdings hiring'],
+    ['The Company Group', 'The Company Group hiring'],
+  ])('refuses a name or short form of %p: %p', (company, topic) => {
     expect(safeMarketTopic(topic, [company])).toBeNull();
   });
 
