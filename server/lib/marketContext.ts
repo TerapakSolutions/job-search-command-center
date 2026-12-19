@@ -1,6 +1,6 @@
 import { getAiSpendLedger, marketTurnsKey, pacificDay } from './aiSpend.js';
 import type { GeminiResponse } from './geminiVertex.js';
-import { generateMarketSearch, LlmQuotaError } from './llmClient.js';
+import { generateMarketSearch, LlmQuotaError, LlmRefusedError } from './llmClient.js';
 
 /**
  * Market context for chat on the daily brief (#168). Chat ends its answer with a general topic when
@@ -198,9 +198,9 @@ export async function getMarketContext(input: {
     }
     return context;
   } catch (err) {
-    // Any other failure may have been billed, so it uses one of the day's market answers.
+    // Not billed, so it gives back the day's market answer. Any other failure may have been billed.
+    if (err instanceof LlmQuotaError || err instanceof LlmRefusedError) ledger.returnTurn(turnKey);
     if (err instanceof LlmQuotaError) {
-      ledger.returnTurn(turnKey);
       return notRun(err.limit === 'provider' ? err.reason : err.limit);
     }
     console.error('[briefing-chat] Market search failed', err);

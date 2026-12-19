@@ -76,6 +76,9 @@ export class LlmQuotaError extends Error {
   }
 }
 
+/** Vertex answered with an error status, so the call was not billed. */
+export class LlmRefusedError extends Error {}
+
 // One warning per incident: set on the first 429, cleared by the next success.
 let quotaIncidentOpen = false;
 
@@ -284,7 +287,7 @@ async function callGemini(
     if (reason) {
       throw quotaExceeded(reason, `(${res.status}) ${body}`);
     }
-    throw new Error(`LLM request failed (${res.status}): ${body.slice(0, 200)}`);
+    throw new LlmRefusedError(`LLM request failed (${res.status}): ${body.slice(0, 200)}`);
   }
 
   // A 2xx is billed even if the body is unreadable or cut off at MAX_TOKENS;

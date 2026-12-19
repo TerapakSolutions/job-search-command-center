@@ -388,9 +388,11 @@ describe('market context', () => {
     answers('platform engineer hiring', () => { throw new Error('timed out'); });
     await ask(MARKET_QUESTION);
     expect(marketTurns()).toBe(1);
-    answers('platform engineer hiring', () => ({ ok: false, status: 429, text: async () => '' }));
-    await ask(MARKET_QUESTION);
-    expect(marketTurns()).toBe(1);
+    for (const status of [400, 403, 429, 500]) {
+      answers('platform engineer hiring', () => ({ ok: false, status, text: async () => '' }));
+      await ask(MARKET_QUESTION);
+      expect(marketTurns()).toBe(1);
+    }
   });
 
   it('gives 3 market answers a day, then still answers from the data', async () => {
