@@ -11,6 +11,7 @@ import {
 import { Router } from 'express';
 import { createCrudRouter } from '../lib/crudRouter.js';
 import { followedUpAtByContact, recordLoggedReply } from '../lib/followUpState.js';
+import { pacificDay } from '../lib/aiSpend.js';
 
 const PAY_PERIODS = new Set(['year', 'hour']);
 const EMPLOYMENT_TYPES = new Set(['full_time', 'w2_contract', 'c2c', '1099']);
@@ -49,7 +50,13 @@ export function applicationsRouter(db: Db) {
       createdAt: timestamp,
       updatedAt: timestamp,
     }),
-    buildUpdate: (body, timestamp) => ({
+    buildUpdate: (body, timestamp, existing) => {
+      const shouldDefaultDateApplied =
+        body.status !== undefined &&
+        String(body.status) === 'applied' &&
+        body.dateApplied === undefined &&
+        !existing?.dateApplied;
+      return {
       ...(body.company !== undefined && { company: String(body.company) }),
       ...(body.roleTitle !== undefined && { roleTitle: String(body.roleTitle) }),
       ...(body.jobUrl !== undefined && { jobUrl: String(body.jobUrl) }),
@@ -73,16 +80,19 @@ export function applicationsRouter(db: Db) {
       ...(body.submittedDate !== undefined && {
         submittedDate: optionalText(body.submittedDate),
       }),
-      ...(body.dateApplied !== undefined && {
-        dateApplied: body.dateApplied ? String(body.dateApplied) : null,
-      }),
+      ...(body.dateApplied !== undefined
+        ? { dateApplied: body.dateApplied ? String(body.dateApplied) : null }
+        : shouldDefaultDateApplied
+          ? { dateApplied: pacificDay(new Date(timestamp)) }
+          : {}),
       ...(body.status !== undefined && { status: String(body.status) }),
       ...(body.notes !== undefined && { notes: String(body.notes) }),
       ...(body.interviewDate !== undefined && {
         interviewDate: body.interviewDate ? String(body.interviewDate) : null,
       }),
       updatedAt: timestamp,
-    }),
+    };
+    },
   });
 }
 
