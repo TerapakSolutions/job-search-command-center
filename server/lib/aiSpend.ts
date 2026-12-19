@@ -22,12 +22,41 @@ import type BetterSqlite3 from 'better-sqlite3';
  *   `2026-12-18`            all Gemini spend, chat included
  *   `2026-12-18:chat`       chat spend only (already counted in the row above)
  *   `2026-12-18:chat:<id>`  one user's chat turns, in `calls`; no money
+ *   `2026-12-18:market`       Google Search answers in chat (already counted in both rows above)
+ *   `2026-12-18:market:<id>`  one user's market answers, in `calls`; no money
  * So a total over the table must skip keys that contain ':'.
  */
 
 const DEFAULT_BUDGET_USD = 1;
 const DEFAULT_CHAT_BUDGET_USD = 0.25;
 const DEFAULT_CHAT_TURNS = 50;
+
+/**
+ * Market searches stop at this share of the chat cap, so failed ones can't pause chat for the day. An
+ * answer costs at least 5 searches and a failed search about $0.09 ($0.10 from 2027), so the default
+ * cap allows up to 2 market answers a day, failed ones included.
+ */
+const MARKET_SHARE_OF_CHAT = 0.45;
+
+/**
+ * Google Search: $14 per 1,000 queries after 5,000 free a month. Every one is counted as paid, since
+ * the free ones are shared with the rest of the Google Cloud project. One call can run several and
+ * Google has no setting to limit them, so 5 is an allowance, not a maximum.
+ * https://cloud.google.com/vertex-ai/generative-ai/pricing (read 2026-12-18)
+ */
+const SEARCH_QUERY_MICROS = 14_000;
+const RESERVED_SEARCH_QUERIES = 5;
+export const SEARCH_RESERVE_MICROS = RESERVED_SEARCH_QUERIES * SEARCH_QUERY_MICROS;
+
+/**
+ * Never less than the reservation. Google says the queries a response lists "are not a billing count"
+ * and can leave out ones it billed, so the list can only raise the cost.
+ * https://aistudio.google.com/docs/google-search (read 2026-12-19)
+ */
+export function searchCostMicros(queries: unknown): number {
+  const listed = Array.isArray(queries) ? queries.length : 0;
+  return Math.max(RESERVED_SEARCH_QUERIES, listed) * SEARCH_QUERY_MICROS;
+}
 
 /** USD per 1M tokens; `from` is a UTC instant. Newest period last. */
 const GEMINI_PRICES: Record<string, Array<{ from: string; input: number; output: number }>> = {
@@ -119,6 +148,11 @@ export function chatBudgetMicros(): number {
   return Math.round(positiveOr(process.env.AI_CHAT_DAILY_BUDGET_USD, DEFAULT_CHAT_BUDGET_USD) * 1_000_000);
 }
 
+/** Google Search answers in chat: part of the chat cap, not on top of it. */
+export function marketBudgetMicros(): number {
+  return Math.round(chatBudgetMicros() * MARKET_SHARE_OF_CHAT);
+}
+
 /** CHAT_DAILY_TURNS_PER_USER (default 50). */
 export function chatTurnsPerDay(): number {
   return Math.ceil(positiveOr(process.env.CHAT_DAILY_TURNS_PER_USER, DEFAULT_CHAT_TURNS));
@@ -126,6 +160,14 @@ export function chatTurnsPerDay(): number {
 
 export function chatSpendKey(day: string): string {
   return `${day}:chat`;
+}
+
+export function marketSpendKey(day: string): string {
+  return `${day}:market`;
+}
+
+export function marketTurnsKey(day: string, userId: string): string {
+  return `${day}:market:${userId}`;
 }
 
 export function chatTurnsKey(day: string, userId: string): string {

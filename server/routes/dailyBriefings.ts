@@ -82,7 +82,7 @@ export function dailyBriefingsRouter(db: Db): Router {
       const result = await answerBriefingChat(db, userId, briefing, request);
       switch (result.outcome) {
         case 'answered':
-          res.json({ answer: result.answer });
+          res.json({ answer: result.answer, marketContext: result.marketContext });
           return;
         case 'paused':
           res.status(429).json({ error: 'Chat is paused until tomorrow.', code: 'chat_paused' });

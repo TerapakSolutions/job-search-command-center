@@ -5,7 +5,11 @@ import {
   dailyBudgetMicros,
   estimateCallCostMicros,
   getAiSpendLedger,
+  marketBudgetMicros,
+  marketSpendKey,
   pacificDay,
+  SEARCH_RESERVE_MICROS,
+  searchCostMicros,
   type GeminiUsage,
 } from './aiSpend.js';
 import {
@@ -63,13 +67,17 @@ export class LlmQuotaError extends Error {
     readonly reason: 'insufficient_quota' | 'rate_limited',
     // 'daily_cap' = our own AI_DAILY_BUDGET_USD (resets tomorrow, Pacific);
     // 'chat_cap' = AI_CHAT_DAILY_BUDGET_USD (chat only, same reset);
+    // 'market_cap' = Google Search's share of the chat cap (same reset);
     // 'provider' = the provider refused (OpenAI's monthly budget, Vertex 402).
-    readonly limit: 'provider' | 'daily_cap' | 'chat_cap' = 'provider',
+    readonly limit: 'provider' | 'daily_cap' | 'chat_cap' | 'market_cap' = 'provider',
   ) {
     super(`AI paused: ${reason}`);
     this.name = 'LlmQuotaError';
   }
 }
+
+/** The call was never sent, or Vertex answered with an error status. Either way it was not billed. */
+export class LlmNotBilledError extends Error {}
 
 // One warning per incident: set on the first 429, cleared by the next success.
 let quotaIncidentOpen = false;
@@ -98,6 +106,7 @@ function quotaExceeded(reason: LlmQuotaError['reason'], body: string): LlmQuotaE
 // One warning per Pacific day (per process) when the daily budget trips.
 let budgetWarnedDay: string | null = null;
 let chatWarnedDay: string | null = null;
+let marketWarnedDay: string | null = null;
 
 function maxOutputTokens(purpose: LlmPurpose): number {
   return purpose === 'chat' ? GEMINI_CHAT_MAX_OUTPUT_TOKENS : GEMINI_MAX_OUTPUT_TOKENS;
@@ -133,9 +142,15 @@ function releaseGeminiSlot(): void {
   }
 }
 
-async function generateGeminiCompletion(
-  options: LlmCompletionOptions,
-): Promise<string | null> {
+type GeminiCallOptions = LlmCompletionOptions & {
+  googleSearch?: boolean;
+  /** Replaces the usual time limit. Once it has fired, a call that isn't sent yet never is. */
+  signal?: AbortSignal;
+};
+
+async function generateGeminiResponse(
+  options: GeminiCallOptions,
+): Promise<GeminiResponse | null> {
   const config = readGeminiConfig();
   const ledger = getAiSpendLedger();
   if (!config || !ledger) {
@@ -151,31 +166,42 @@ async function generateGeminiCompletion(
 }
 
 async function reserveAndCallGemini(
-  options: LlmCompletionOptions,
+  options: GeminiCallOptions,
   config: NonNullable<ReturnType<typeof readGeminiConfig>>,
   ledger: NonNullable<ReturnType<typeof getAiSpendLedger>>,
-): Promise<string | null> {
+): Promise<GeminiResponse> {
   // Reserve the worst case before calling (atomic, so a burst cannot all slip
   // under the cap), then settle to the real cost once Vertex says what it was.
   const now = new Date();
   const day = pacificDay(now);
   const budget = dailyBudgetMicros();
-  const reserved = estimateCallCostMicros(
+  const reservedForTokens = estimateCallCostMicros(
     options.systemPrompt.length + options.userPrompt.length,
     maxOutputTokens(options.purpose),
     config.model,
     now,
   );
+  const reserved = reservedForTokens + (options.googleSearch ? SEARCH_RESERVE_MICROS : 0);
   // Chat counts toward its own cap and the daily one; every other call, only the daily one.
   const rows = [{ day, micros: reserved, capMicros: budget }];
   if (options.purpose === 'chat') {
     rows.unshift({ day: chatSpendKey(day), micros: reserved, capMicros: chatBudgetMicros() });
+  }
+  if (options.googleSearch) {
+    rows.unshift({ day: marketSpendKey(day), micros: reserved, capMicros: marketBudgetMicros() });
   }
   const settleRows = (delta: number, usage: { calls: number; inputTokens: number; outputTokens: number }) => {
     for (const row of rows) ledger.settle(row.day, delta, usage);
   };
 
   const fullRow = ledger.reserveAll(rows);
+  if (fullRow === marketSpendKey(day)) {
+    if (marketWarnedDay !== day) {
+      marketWarnedDay = day;
+      console.warn(`[llm] Market search paused: its share of the chat budget is used for ${day} (Pacific)`);
+    }
+    throw new LlmQuotaError('insufficient_quota', 'market_cap');
+  }
   if (fullRow === chatSpendKey(day)) {
     if (chatWarnedDay !== day) {
       chatWarnedDay = day;
@@ -205,9 +231,11 @@ async function reserveAndCallGemini(
       answeredError: () => {
         phase = 'answered_error';
       },
-      billed: (usage) => {
+      billed: (usage, searches) => {
         phase = 'billed';
-        const actual = callCostMicros(usage, config.model, now, reserved);
+        const actual =
+          callCostMicros(usage, config.model, now, reservedForTokens) +
+          (options.googleSearch ? searchCostMicros(searches) : 0);
         settleRows(actual - reserved, {
           calls: 1,
           inputTokens: usage?.promptTokenCount ?? 0,
@@ -215,6 +243,10 @@ async function reserveAndCallGemini(
         });
       },
     });
+  } catch (err) {
+    if (['sent', 'billed'].includes(phase)) throw err;
+    if (err instanceof LlmQuotaError || err instanceof LlmNotBilledError) throw err;
+    throw new LlmNotBilledError(err instanceof Error ? err.message : String(err));
   } finally {
     if (phase === 'not_sent' || phase === 'answered_error') {
       settleRows(-reserved, { calls: 0, inputTokens: 0, outputTokens: 0 });
@@ -223,21 +255,23 @@ async function reserveAndCallGemini(
 }
 
 async function callGemini(
-  options: LlmCompletionOptions,
+  options: GeminiCallOptions,
   config: NonNullable<ReturnType<typeof readGeminiConfig>>,
   report: {
     sending: () => void;
     answeredError: () => void;
-    billed: (usage: GeminiUsage | undefined) => void;
+    /** `searches`: the Google queries the response lists. */
+    billed: (usage: GeminiUsage | undefined, searches?: unknown) => void;
   },
-): Promise<string | null> {
+): Promise<GeminiResponse> {
   const token = await getVertexAccessToken(config);
+  if (options.signal?.aborted) throw new Error('out of time before the call was sent');
   report.sending();
   const res = await fetch(vertexGenerateContentUrl(config), {
     method: 'POST',
     // A hung call would hold one of the 4 slots; the SEO engine measured
     // Vertex hangs in prod and bounds the same call at 30s.
-    signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+    signal: options.signal ?? AbortSignal.timeout(GEMINI_TIMEOUT_MS),
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
@@ -248,6 +282,7 @@ async function callGemini(
         userPrompt: options.userPrompt,
         json: options.responseFormat === 'json_object',
         maxOutputTokens: maxOutputTokens(options.purpose),
+        googleSearch: options.googleSearch,
       }),
     ),
   });
@@ -259,7 +294,7 @@ async function callGemini(
     if (reason) {
       throw quotaExceeded(reason, `(${res.status}) ${body}`);
     }
-    throw new Error(`LLM request failed (${res.status}): ${body.slice(0, 200)}`);
+    throw new LlmNotBilledError(`LLM request failed (${res.status}): ${body.slice(0, 200)}`);
   }
 
   // A 2xx is billed even if the body is unreadable or cut off at MAX_TOKENS;
@@ -271,16 +306,30 @@ async function callGemini(
     report.billed(undefined);
     throw err;
   }
-  report.billed(json.usageMetadata);
+  report.billed(json.usageMetadata, json.candidates?.[0]?.groundingMetadata?.webSearchQueries);
   quotaIncidentOpen = false;
-  return geminiResponseText(json);
+  return json;
+}
+
+/**
+ * One Gemini call that can search Google. It counts as chat, within a smaller cap of its own. Returns
+ * the whole response, because the sources sit beside the text. Null = Gemini isn't set up.
+ */
+export async function generateMarketSearch(options: {
+  systemPrompt: string;
+  userPrompt: string;
+  signal: AbortSignal;
+}): Promise<GeminiResponse | null> {
+  if (aiProvider() !== 'gemini') return null;
+  return generateGeminiResponse({ ...options, purpose: 'chat', googleSearch: true });
 }
 
 export async function generateLlmCompletion(
   options: LlmCompletionOptions,
 ): Promise<string | null> {
   if (aiProvider() === 'gemini') {
-    return generateGeminiCompletion(options);
+    const json = await generateGeminiResponse(options);
+    return json && geminiResponseText(json);
   }
   if (options.purpose === 'chat') {
     return null; // no spend cap on OpenAI

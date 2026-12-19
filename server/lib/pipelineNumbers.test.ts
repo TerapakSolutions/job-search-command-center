@@ -87,6 +87,20 @@ describe('responseRate', () => {
   it('does not call a saved role left out: it was never in the rate', () => {
     const rows = [role('saved', { dateApplied: null, interviewDate: '2026-12-20' })];
     expect(numbers(rows).responseRate).toMatchObject({ rolesInRate: 0, leftOutWithNoAppliedDate: 0 });
+    expect(numbers(rows).appliedInLast4Weeks).toMatchObject({ rolesInRate: 0, leftOutWithNoAppliedDate: 0 });
+  });
+
+  it('divides by the roles in the rate, not by the ones left out too', () => {
+    const rows = [role('interviewing'), role('applied'), ...roles(2, 'recruiter_screen', { dateApplied: null })];
+    expect(numbers(rows).responseRate).toMatchObject({ rolesInRate: 2, atLeastPercent: 50, leftOutWithNoAppliedDate: 2 });
+  });
+
+  it('is null when every role is left out', () => {
+    expect(numbers(roles(2, 'recruiter_screen', { dateApplied: null })).responseRate).toMatchObject({
+      rolesInRate: 0,
+      atLeastPercent: null,
+      leftOutWithNoAppliedDate: 2,
+    });
   });
 
   it('gives each period its own left-out count, so one period is not blamed for the other', () => {
@@ -198,5 +212,6 @@ it('lists what the app does not record, so the AI can say what is missing', () =
   const text = numbers([]).notRecorded.join(' ');
   expect(text).toMatch(/cold/);
   expect(text).toMatch(/earlier stages/);
-  expect(text).toMatch(/job market/);
+  // Chat can now show market context, so it must not be told there is none.
+  expect(text).not.toMatch(/market/);
 });

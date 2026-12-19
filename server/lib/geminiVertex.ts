@@ -85,11 +85,13 @@ export function buildGeminiRequestBody(options: {
   userPrompt: string;
   json: boolean;
   maxOutputTokens?: number;
+  googleSearch?: boolean;
 }): Record<string, unknown> {
   return {
     systemInstruction: { parts: [{ text: options.systemPrompt }] },
     // Vertex requires the role (400 INVALID_ARGUMENT without it).
     contents: [{ role: 'user', parts: [{ text: options.userPrompt }] }],
+    ...(options.googleSearch ? { tools: [{ googleSearch: {} }] } : {}),
     generationConfig: {
       // No temperature: Google's gemini-3.8-flash guide says sampling
       // parameters are ignored by the backend and should be removed.
@@ -106,6 +108,15 @@ export interface GeminiResponse {
   candidates?: Array<{
     content?: { parts?: Array<{ text?: string; thought?: boolean }> };
     finishReason?: string;
+    /** Only on a call with Google Search. */
+    groundingMetadata?: {
+      webSearchQueries?: string[];
+      groundingChunks?: Array<{ web?: { uri?: string; title?: string } }>;
+      groundingSupports?: Array<{
+        segment?: { partIndex?: number; endIndex?: number };
+        groundingChunkIndices?: number[];
+      }>;
+    };
   }>;
 }
 
