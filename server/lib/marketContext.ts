@@ -25,12 +25,13 @@ const MIN_SEARCH_MS = 5_000;
 /**
  * The topic marker, where the AI is asked to put it: at the start of a line, or after a finished
  * sentence. It needs its colon (or nothing at all after it), so a sentence that only mentions the
- * marker is left alone. The topic stops at the end of its own sentence.
+ * marker is left alone. The topic stops at the end of its own sentence: a stop after 4 or more
+ * letters, so not at "U.S." or "Sr.".
  */
 const CLOSERS = `["'”’)\\]*_\`]*`;
 const TOPIC_MARKER = new RegExp(
   `(?:(^(?:[ \\t\\-*#>•(\\["“_\`]|\\d+[.)])*)|(?<=[.!?]${CLOSERS})[ \\t]*[*_\`"“(\\[]*)` +
-    `MARKET[_ ]TOPIC[*_\`]*[ \\t]*(?::(.*?)(?:[.!?]?${CLOSERS}[ \\t]*$|[.!?]${CLOSERS}(?=\\s))|$)\\n?`,
+    `MARKET[_ ]TOPIC[*_\`]*[ \\t]*(?::(.*?)(?:[.!?]?${CLOSERS}[ \\t]*$|(?<=[a-z]{4})[.!?]${CLOSERS}(?=\\s))|$)\\n?`,
   'gim',
 );
 

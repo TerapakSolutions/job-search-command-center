@@ -51,7 +51,7 @@ export const SEARCH_RESERVE_MICROS = RESERVED_SEARCH_QUERIES * SEARCH_QUERY_MICR
 /**
  * Never less than the reservation. Google says the queries a response lists "are not a billing count"
  * and can leave out ones it billed, so the list can only raise the cost.
- * https://ai.google.dev/gemini-api/docs/google-search (read 2026-12-19)
+ * https://aistudio.google.com/docs/google-search (read 2026-12-19)
  */
 export function searchCostMicros(queries: unknown): number {
   const listed = Array.isArray(queries) ? queries.length : 0;

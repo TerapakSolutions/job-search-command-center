@@ -59,9 +59,13 @@ describe('splitMarketTopic', () => {
     });
   });
 
-  it('keeps a dot inside the topic', () => {
-    expect(splitMarketTopic('Answer.\nMARKET_TOPIC: Node.js developer demand.').topic).toBe('Node.js developer demand');
-  });
+  it.each(['Node.js developer demand', 'U.S. software engineer hiring', 'Sr. platform engineer hiring'])(
+    'keeps a dot inside the topic: %p',
+    (topic) => {
+      expect(splitMarketTopic(`Answer.\nMARKET_TOPIC: ${topic}`)).toEqual({ answer: 'Answer.', topic });
+      expect(splitMarketTopic(`Answer. MARKET_TOPIC: ${topic}.`)).toEqual({ answer: 'Answer.', topic });
+    },
+  );
 
   it('searches nothing when the marker is not the last line, and still removes it', () => {
     expect(splitMarketTopic('One.\nMARKET_TOPIC: platform engineer hiring\nTwo.')).toEqual({
