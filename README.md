@@ -352,7 +352,7 @@ POSTMARK_SERVER_TOKEN=...
 POSTMARK_FROM_EMAIL=briefings@yourdomain.com
 ```
 
-Without AI configured (`OPENAI_API_KEY` for OpenAI; `GOOGLE_CLOUD_PROJECT` plus valid `GOOGLE_APPLICATION_CREDENTIALS_JSON` for Gemini), briefings use a deterministic rule-based summary fallback. With Gemini, once a Pacific day's spend reaches `AI_DAILY_BUDGET_USD`, AI pauses until the next Pacific day: briefs are marked paused and email is classified by rules. The running total is kept in the `ai_spend_daily` table, so a restart does not reset it. A chat question about the job market also runs a Google Search: at most 3 a day per user, and searches stop at 45% of `AI_CHAT_DAILY_BUDGET_USD`, which allows 2 a day at the default. The Today page displays the latest briefing in API mode.
+Without AI configured (`OPENAI_API_KEY` for OpenAI; `GOOGLE_CLOUD_PROJECT` plus valid `GOOGLE_APPLICATION_CREDENTIALS_JSON` for Gemini), briefings use a deterministic rule-based summary fallback. With Gemini, once a Pacific day's spend reaches `AI_DAILY_BUDGET_USD`, AI pauses until the next Pacific day: briefs are marked paused and email is classified by rules. The running total is kept in the `ai_spend_daily` table, so a restart does not reset it. A chat question about the job market also runs a Google Search: at most 3 a day per user, and searches stop at 45% of `AI_CHAT_DAILY_BUDGET_USD`, which allows up to 2 a day at the default. The Today page displays the latest briefing in API mode.
 
 ### Report a problem
 

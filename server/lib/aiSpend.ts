@@ -34,7 +34,7 @@ const DEFAULT_CHAT_TURNS = 50;
 /**
  * Market searches stop at this share of the chat cap, so failed ones can't pause chat for the day. An
  * answer costs at least 5 searches and a failed search about $0.09 ($0.10 from 2027), so the default
- * cap allows 2 market answers a day, failed ones included.
+ * cap allows up to 2 market answers a day, failed ones included.
  */
 const MARKET_SHARE_OF_CHAT = 0.45;
 

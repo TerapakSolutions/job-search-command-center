@@ -244,7 +244,8 @@ async function reserveAndCallGemini(
       },
     });
   } catch (err) {
-    if (phase !== 'not_sent') throw err;
+    if (['sent', 'billed'].includes(phase)) throw err;
+    if (err instanceof LlmQuotaError || err instanceof LlmNotBilledError) throw err;
     throw new LlmNotBilledError(err instanceof Error ? err.message : String(err));
   } finally {
     if (phase === 'not_sent' || phase === 'answered_error') {

@@ -25,15 +25,19 @@ const MIN_SEARCH_MS = 5_000;
 /**
  * The topic marker, where the AI is asked to put it: at the start of a line, or after a finished
  * sentence. It needs its colon (or nothing at all after it), so a sentence that only mentions the
- * marker is left alone. The topic stops at the end of its own sentence, but not at
- * "U.S.", "Sr.", "Jr." or "vs.".
+ * marker is left alone.
  */
 const CLOSERS = `["'”’)\\]*_\`]*`;
 const TOPIC_MARKER = new RegExp(
   `(?:(^(?:[ \\t\\-*#>•(\\["“_\`]|\\d+[.)])*)|(?<=[.!?]${CLOSERS})[ \\t]*[*_\`"“(\\[]*)` +
-    `MARKET[_ ]TOPIC[*_\`]*[ \\t]*(?::(.*?)(?:[.!?]?${CLOSERS}[ \\t]*$|(?<!\\b(?:[a-z]|sr|jr|vs))[.!?]${CLOSERS}(?=\\s))|$)\\n?`,
+    `MARKET[_ ]TOPIC[*_\`]*[ \\t]*(?::(.*)|$)\\n?`,
   'gim',
 );
+const SENTENCE_END = new RegExp(`[.!?]${CLOSERS}[ \\t]+(?=\\S)`, 'g');
+const ABBREVIATION = /\b(?:[a-z]|sr|jr|vs)$/i;
+/** A quoted marker inside a sentence: text goes on after the closing quote. */
+const QUOTED = /["”`][ \t]+\w/;
+const NO_TOPIC = /^(?:none|n\/a|not applicable)\b|^na$/i;
 
 /**
  * Words that don't identify a company by themselves, though many names use one. Any other word of a
@@ -55,10 +59,16 @@ const ORDINARY_WORDS = new Set(
     'commerce customer success support content legal compliance risk supply chain logistics manufacturing ' +
     'mechanical electrical civil construction government federal public private sector defense aerospace automotive ' +
     'business industry enterprise startup startups remote hybrid contract job jobs role roles career careers ' +
-    'hiring hire recruiting staffing employment workforce market demand trends salary pay layoffs talent work people'
+    'hiring hire recruiting staffing openings opportunities employment workforce market demand trends salary salaries wages pay compensation layoffs talent work people'
   ).split(' '),
 );
-const COMPANY_SUFFIXES = new Set(['inc', 'llc', 'ltd', 'corp', 'corporation', 'co', 'gmbh', 'plc', 'limited']);
+/** Last words of a company's name that people often leave out. */
+const OPTIONAL_LAST_WORDS = new Set(
+  (
+    'inc llc ltd corp corporation co gmbh plc limited group company companies holdings partners ventures ' +
+    'lab labs brothers bank'
+  ).split(' '),
+);
 
 const SEARCH_PROMPT = `Use Google Search to describe the current job market for the topic in the message. Report only what the sources say, with dates, and prefer the last 6 months. Cover hiring demand first, then pay or competition if the sources do. If the sources disagree or are old, say so.
 
@@ -76,19 +86,50 @@ export type MarketContext =
 
 const UNAVAILABLE: MarketContext = { status: 'unavailable' };
 
-/** Takes the topic out of an answer, wherever it is. Only one that ends the answer starts a search. */
+/**
+ * Splits the text after a marker into the topic and any sentence that follows it. "U.S. engineers"
+ * reads on, but only into a small letter: "in the U.S. Call Dana" is a new sentence.
+ */
+function readTopic(text: string): { topic: string; after: string } {
+  let end = text.length;
+  let after = '';
+  for (const stop of text.matchAll(SENTENCE_END)) {
+    const next = stop.index + stop[0].length;
+    if (ABBREVIATION.test(text.slice(0, stop.index)) && /[a-z]/.test(text[next])) continue;
+    end = stop.index;
+    after = text.slice(next);
+    break;
+  }
+  const topic = text.slice(0, end).replace(/^[\s*_`"'“([]+|[\s.!?"'”’)\]*_`]+$/g, '');
+  return { topic: NO_TOPIC.test(topic) ? '' : topic, after };
+}
+
+/**
+ * Takes the topic out of an answer, wherever it is. Only one that ends the answer starts a search: if
+ * anything follows it, that text stays in the answer and nothing is searched.
+ */
 export function splitMarketTopic(raw: string): { answer: string; topic: string | null } {
   const text = raw.replace(/\r\n/g, '\n').trim();
   let last = '';
-  const answer = text.replace(
-    TOPIC_MARKER,
-    (match: string, lineStart: string | undefined, topic: string | undefined, offset: number) => {
-      if (offset + match.length === text.length) last = topic ?? '';
-      return lineStart === undefined && match.endsWith('\n') ? '\n' : '';
-    },
-  );
-  const topic = last.replace(/[*_`]/g, ' ').trim();
-  return { answer: answer.trim(), topic: topic && !/^(none|n\/?a)$/i.test(topic) ? topic : null };
+  const answer = text
+    .replace(TOPIC_MARKER, (match: string, lineStart: string | undefined, rest: string | undefined, offset: number) => {
+      if (QUOTED.test(rest ?? '')) return match;
+      const { topic, after } = readTopic(rest ?? '');
+      if (!after && offset + match.length === text.length) last = topic;
+      const before = after && lineStart === undefined ? ' ' : '';
+      return before + after + (match.endsWith('\n') && (after || lineStart === undefined) ? '\n' : '');
+    })
+    .trim();
+  if (last) return { answer, topic: last };
+
+  // Straight after other text, the marker counts only if a plain topic ends the whole answer.
+  const at = answer.search(/[ \t][*_`"“([]*MARKET_TOPIC[*_`]*:[^\n]*$/);
+  if (at > 0) {
+    const rest = answer.slice(answer.indexOf(':', answer.indexOf('MARKET_TOPIC', at)) + 1);
+    const { topic, after } = readTopic(rest);
+    if (!after && !QUOTED.test(rest) && safeMarketTopic(topic, [])) return { answer: answer.slice(0, at).trim(), topic };
+  }
+  return { answer, topic: null };
 }
 
 /** Letters that don't split into a plain letter and an accent. */
@@ -108,21 +149,29 @@ function wordsOf(text: string): string[] {
 }
 
 function namesCompany(topicWords: string[], company: string): boolean {
-  const name = wordsOf(company).filter((word) => !COMPANY_SUFFIXES.has(word));
-  const fullName = name.join('');
-  const severalWords = name.length > 1;
-  if (name[0] === 'the') name.shift();
-  while (['group', 'company', 'companies', 'holdings'].includes(name[name.length - 1])) name.pop();
-
   // Every run of whole topic words, joined: "harbor lantern" also matches "HarborLantern".
   const runs = new Set<string>();
   for (let from = 0; from < topicWords.length; from++) {
     for (let to = from + 1; to <= topicWords.length; to++) runs.add(topicWords.slice(from, to).join(''));
   }
-  if (severalWords && runs.has(fullName)) return true;
-  if (name.some((word) => word.length > 1 && !ORDINARY_WORDS.has(word) && runs.has(word))) return true;
-  // Only ordinary words: what is left of the name, unless it is a single job word such as "Remote".
-  return !(name.length === 1 && ORDINARY_WORDS.has(name[0])) && runs.has(name.join(''));
+  // The name in full, then without "the" and the last words people leave out. A single ordinary word
+  // left over, such as "Remote", doesn't count: it would block too many topics.
+  const name = wordsOf(company);
+  const matchesInFull = () => name.length > 1 && runs.has(name.join(''));
+  if (matchesInFull()) return true;
+  if (name[0] === 'the') name.shift();
+  while (!matchesInFull()) {
+    if (!OPTIONAL_LAST_WORDS.has(name[name.length - 1])) break;
+    name.pop();
+  }
+  if (matchesInFull()) return true;
+
+  // Any one word that isn't ordinary. Initials count as one word: "J.P." is "jp".
+  return name
+    .join(' ')
+    .replace(/\b([a-z]) (?=[a-z]\b)/g, '$1')
+    .split(' ')
+    .some((word) => word.length > 1 && !ORDINARY_WORDS.has(word) && runs.has(word));
 }
 
 /**
@@ -130,7 +179,10 @@ function namesCompany(topicWords: string[], company: string): boolean {
  * be a few plain words (no digits, addresses or links) and name no company in the pipeline.
  */
 export function safeMarketTopic(topic: string, companies: string[]): string | null {
-  const plain = topic.replace(/[/&,.?!()'’"“”–—-]/g, ' ').replace(/ +/g, ' ').trim();
+  const plain = topic
+    .replace(/(?<=\w)-(?=\w)|[/&,.?!()'’"“”]/g, ' ')
+    .replace(/ +/g, ' ')
+    .trim();
   if (plain.length > MAX_TOPIC_CHARS || !/^[a-z]+(?: [a-z]+)*$/i.test(plain)) return null;
   const words = wordsOf(plain);
   if (words.length < MIN_TOPIC_WORDS || words.length > MAX_TOPIC_WORDS) return null;
@@ -276,7 +328,13 @@ async function searchMarket(
     return context;
   } catch (err) {
     // Not billed, so it gives back the day's market answer. Any other failure may have been billed.
-    if (err instanceof LlmQuotaError || err instanceof LlmNotBilledError) returnTurn();
+    if (err instanceof LlmQuotaError || err instanceof LlmNotBilledError) {
+      try {
+        returnTurn();
+      } catch (ledgerErr) {
+        console.error(`${LOG} could not give back a market answer`, ledgerErr);
+      }
+    }
     if (err instanceof LlmQuotaError) {
       return notRun(err.limit === 'provider' ? err.reason : err.limit);
     }

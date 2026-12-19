@@ -35,7 +35,7 @@ describe('splitMarketTopic', () => {
     expect(splitMarketTopic(raw)).toEqual({ answer: 'Answer.', topic: 'platform engineer hiring' });
   });
 
-  it.each(['MARKET_TOPIC:', 'MARKET_TOPIC: none', 'MARKET_TOPIC: N/A', 'MARKET_TOPIC'])(
+  it.each(['MARKET_TOPIC:', 'MARKET_TOPIC: none', 'MARKET_TOPIC: N/A', 'MARKET_TOPIC', 'MARKET_TOPIC: not applicable', 'MARKET_TOPIC: None needed', 'MARKET_TOPIC: N/A - not a market question'])(
     'treats %p as no topic, and still removes it',
     (line) => {
       expect(splitMarketTopic(`Answer.\n${line}`)).toEqual({ answer: 'Answer.', topic: null });
@@ -48,6 +48,9 @@ describe('splitMarketTopic', () => {
     'This needs no MARKET_TOPIC line',
     'I left out "MARKET_TOPIC: platform engineer hiring" here. Your interview is Monday.',
     'Market topic is not something the data covers.',
+    'Your next interview is Monday. "MARKET_TOPIC: platform engineer hiring" was left out.',
+    'I did not write MARKET_TOPIC: here',
+    'You have 4 roles MARKET_TOPIC: engineer hiring. Your interview is Monday.',
   ])('keeps a sentence that only mentions the marker, and searches nothing: %p', (raw) => {
     expect(splitMarketTopic(raw)).toEqual({ answer: raw, topic: null });
   });
@@ -62,7 +65,33 @@ describe('splitMarketTopic', () => {
     },
   );
 
-  it.each(['Node.js developer demand', 'U.S. software engineer hiring', 'Sr. platform engineer hiring'])(
+  it.each([
+    ['Answer.\nMARKET_TOPIC: hiring in U.S. Email Dana Whitlow today.', 'Answer.\nEmail Dana Whitlow today.'],
+    ['Answer.\nMARKET_TOPIC: jobs using R. Call them back.', 'Answer.\nCall them back.'],
+    ['Answer. MARKET_TOPIC: demand for R. Your interview is Monday.', 'Answer. Your interview is Monday.'],
+    ['Answer.\nMARKET_TOPIC: hiring in the U.S. Call Dana Monday', 'Answer.\nCall Dana Monday'],
+    ['Answer.\nMARKET_TOPIC: remote work vs. Dana Whitlow', 'Answer.\nDana Whitlow'],
+  ])('never takes a sentence after an abbreviation into the topic: %p', (raw, answer) => {
+    expect(splitMarketTopic(raw)).toEqual({ answer, topic: null });
+  });
+
+  it.each([
+    '- 4 roles got a reply',
+    'You have 4 roles (at least 10%)',
+    'You have 4 roles:',
+    'My suggestion: apply more…',
+  ])('takes a marker that ends the answer, even straight after %p', (text) => {
+    expect(splitMarketTopic(`${text} MARKET_TOPIC: platform engineer hiring.`)).toEqual({
+      answer: text,
+      topic: 'platform engineer hiring',
+    });
+  });
+
+  it('keeps the line break after a topic on the same line as a sentence', () => {
+    expect(splitMarketTopic('One. MARKET_TOPIC: engineer hiring\nTwo.')).toEqual({ answer: 'One.\nTwo.', topic: null });
+  });
+
+  it.each(['Node.js developer demand', 'software hiring in the U.S', 'remote vs. hybrid hiring', 'Jr. engineer hiring', 'U.S. software engineer hiring', 'Sr. platform engineer hiring'])(
     'keeps a dot inside the topic: %p',
     (topic) => {
       expect(splitMarketTopic(`Answer.\nMARKET_TOPIC: ${topic}`)).toEqual({ answer: 'Answer.', topic });
@@ -91,7 +120,7 @@ describe('safeMarketTopic', () => {
     ['"platform engineer hiring"', 'platform engineer hiring'],
     ['“platform engineer hiring.”', 'platform engineer hiring'],
     ['platform engineer (remote) hiring?', 'platform engineer remote hiring'],
-    ['platform engineer hiring – remote!', 'platform engineer hiring remote'],
+    ['platform engineer hiring!', 'platform engineer hiring'],
   ])('allows %p', (topic, expected) => {
     expect(safeMarketTopic(topic, companies)).toBe(expected);
   });
@@ -108,6 +137,8 @@ describe('safeMarketTopic', () => {
     ['a number, such as a salary or a count', 'engineer 250000 salary'],
     ['an email address', 'jane@example.test hiring'],
     ['a link', 'https://example.test jobs'],
+    ['a dash before more text', 'engineer hiring - call Dana Whitlow'],
+    ['a long dash before more text', 'engineer hiring – call Dana Whitlow'],
     ['one word', 'hiring'],
     ['too many words', 'why am I not getting any responses to my applications this month'],
     ['too many letters', `${'x'.repeat(90)} hiring`],
@@ -137,6 +168,14 @@ describe('safeMarketTopic', () => {
     ['The Engineering Group', 'The Engineering Group hiring'],
     ['Health Holdings', 'Health Holdings hiring'],
     ['The Company Group', 'The Company Group hiring'],
+    ['The Health Holdings', 'Health Holdings hiring'],
+    ['The Remote', 'The Remote hiring'],
+    ['The Hybrid Company', 'Hybrid Company hiring'],
+    ['Health Co', 'Health Co hiring'],
+    ['Quality Machine Labs', 'Quality Machine hiring'],
+    ['Risk Analytics Partners', 'Risk Analytics hiring'],
+    ['Q&Z Lantern', 'QZ hiring trends'],
+    ['A B C Lantern', 'ABC hiring trends'],
   ])('refuses a name or short form of %p: %p', (company, topic) => {
     expect(safeMarketTopic(topic, [company])).toBeNull();
   });
@@ -149,6 +188,8 @@ describe('safeMarketTopic', () => {
     ['Information Lantern', 'information security hiring'],
     ['DevOps Lantern', 'DevOps engineer hiring'],
     ['The Engineering Group', 'engineering manager hiring'],
+    ['R Lantern', 'R developer hiring'],
+    ['Compensation Lantern', 'engineer compensation trends'],
   ])('a company called %p does not block %p', (company, topic) => {
     expect(safeMarketTopic(topic, [company])).toBe(topic);
   });

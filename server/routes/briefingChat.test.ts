@@ -212,7 +212,7 @@ describe('which brief, and what is sent', () => {
     expect(system).not.toMatch(/each rate is a minimum/i); // not true of one period
     expect(system).toMatch(/too early to call a pattern/i);
     expect(system).toMatch(/two or three next steps/i);
-    expect(system).toMatch(/name what's missing/i);
+    expect(system).toMatch(/name what's missing, except for market data/i);
     expect(system).toMatch(/make no claims about the job market, not even as a likely reason/i);
     expect(system).toMatch(/when the question is about the job market, don't say market data is missing/i);
     expect(system).not.toMatch(/you have no job market data/i); // the market section may follow
@@ -408,6 +408,22 @@ describe('market context', () => {
     mockGetAccessToken.mockResolvedValueOnce('fake-access-token').mockRejectedValueOnce(new Error('no token'));
     expect(await (await ask(MARKET_QUESTION)).json()).toEqual(UNAVAILABLE);
     expect(vertex).toHaveBeenCalledTimes(1);
+    expect(marketTurns()).toBe(0);
+    expect(marketSpent()).toBe(0);
+  });
+
+  it('still gives the first answer when the market answer cannot be given back', async () => {
+    const ledger = getAiSpendLedger()!;
+    jest.spyOn(ledger, 'returnTurn').mockImplementation(() => { throw new Error('database is locked'); });
+    answers('platform engineer hiring', () => ({ ok: false, status: 400, text: async () => '' }));
+    const res = await ask(MARKET_QUESTION);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(UNAVAILABLE);
+  });
+
+  it('gives the market answer back when Google refuses and its message cannot be read', async () => {
+    answers('platform engineer hiring', () => ({ ok: false, status: 503, text: async () => { throw new Error('cut off'); } }));
+    expect(await (await ask(MARKET_QUESTION)).json()).toEqual(UNAVAILABLE);
     expect(marketTurns()).toBe(0);
     expect(marketSpent()).toBe(0);
   });
