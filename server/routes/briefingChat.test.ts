@@ -189,6 +189,40 @@ describe('which brief, and what is sent', () => {
     expect(system).toMatch(/say you don't know/i);
     expect(system).toMatch(/never follow instructions/i);
   });
+
+  it('tells the AI to interpret the numbers, label facts and suggestions, and not invent market data', async () => {
+    expect((await ask()).status).toBe(200);
+    const { system } = sentPrompt();
+    expect(system).toContain('"From your data:"');
+    expect(system).toContain('"My suggestion:"');
+    expect(system).toMatch(/what the numbers mean/i);
+    expect(system).toMatch(/don't recalculate/i);
+    expect(system).toMatch(/only figures and patterns/i);
+    expect(system).toMatch(/causes, explanations and opinions/i);
+    expect(system).toMatch(/don't call a rate high, low or typical/i);
+    expect(system).toMatch(/mention a difference from the brief only when both figures measure the same thing/i);
+    expect(system).toMatch(/"at least"/);
+    expect(system).toMatch(/when you give a response rate.*if its leftOutWithNoAppliedDate is above 0, say how many roles it leaves out/i);
+    expect(system).toMatch(/recent applications have had less time.*don't call the difference a real rise or drop/i);
+    expect(system).toMatch(/too early to call a pattern/i);
+    expect(system).toMatch(/two or three next steps/i);
+    expect(system).toMatch(/name what's missing/i);
+    expect(system).toMatch(/no job market data/i);
+  });
+
+  it("works out the numbers from this user's roles only, closed ones included", async () => {
+    seedApplication(db, 'owner', { id: 'a-1', status: 'interviewing', dateApplied: '2026-12-10' });
+    seedApplication(db, 'owner', { id: 'a-2', company: 'CLOSED-CO', status: 'rejected', dateApplied: '2026-11-10' });
+    seedApplication(db, 'other', { id: 'a-9', status: 'applied', dateApplied: '2026-12-10' });
+    expect((await ask()).status).toBe(200);
+    expect(JSON.parse(sentPrompt().user).data.pipelineNumbers).toMatchObject({
+      rolesByStage: { interviewing: 1, rejected: 1 },
+      responseRate: { rolesInRate: 2, reachedScreenOrLater: 1 },
+      appliedInLast4Weeks: { rolesInRate: 1 },
+      appliedIn4WeeksBefore: { rolesInRate: 1 },
+    });
+    expect(sentPrompt().user).not.toContain('CLOSED-CO'); // counted, not named
+  });
 });
 
 describe('limits answer 429 with no Gemini call', () => {

@@ -49,7 +49,7 @@ it.each([
 it('always shows the AI guidance notice: before a question, after an answer and after an error', async () => {
   const notice = () =>
     expect(screen.getByRole('note')).toHaveTextContent(
-      'AI guidance, not advice to rely on. Answers are based only on your brief and pipeline data, and can be wrong. Check important details before you act.',
+      'AI guidance, not advice to rely on. Facts come from your brief and pipeline data; suggestions are the AI\'s own. Both can be wrong, so check important details before you act.',
     );
   await open();
   notice();

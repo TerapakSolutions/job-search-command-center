@@ -75,8 +75,9 @@ export default function BriefingChat({ briefing }: { briefing: DailyBriefing }) 
     <div className="bg-white/80 rounded-lg p-4 space-y-3 text-sm text-gray-800">
       <h4 className="font-medium text-indigo-900">Ask about this brief</h4>
       <p role="note" className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-        <strong>AI guidance, not advice to rely on.</strong> Answers are based only on your brief and
-        pipeline data, and can be wrong. Check important details before you act.
+        <strong>AI guidance, not advice to rely on.</strong> Facts come from your brief and
+        pipeline data; suggestions are the AI&apos;s own. Both can be wrong, so check important details
+        before you act.
       </p>
 
       {actions.length > 0 && (

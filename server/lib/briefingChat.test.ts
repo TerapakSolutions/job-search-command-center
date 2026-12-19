@@ -47,7 +47,9 @@ const role = (over: Partial<ChatRoleRow> = {}): ChatRoleRow => ({
   company: 'Quillmark',
   roleTitle: 'Platform Engineer',
   status: 'interviewing',
+  dateApplied: '2026-12-01',
   interviewDate: null,
+  createdAt: '2026-12-01T18:00:00.000Z',
   updatedAt: '2026-12-10T18:00:00.000Z',
   ...over,
 });
@@ -135,6 +137,36 @@ describe('buildChatContext', () => {
     ]);
   });
 
+  it('lists a timed interview before one with no time on the same day', () => {
+    const ctx = build(
+      [role(), role({ id: 'a-2', company: 'Fernhollow' })],
+      [interview({ scheduledAt: '2026-12-21' }), interview({ applicationId: 'a-2' })],
+    );
+    expect((ctx.upcomingInterviews as Array<{ company: string }>).map((i) => i.company)).toEqual(['Fernhollow', 'Quillmark']);
+  });
+
+  it('keeps an interview record saved as today with no time', () => {
+    expect(build([role()], [interview({ scheduledAt: '2026-12-18' })]).upcomingInterviews).toEqual([
+      { company: 'Quillmark', role: 'Platform Engineer', type: 'video', when: '2026-12-18 (no time set)' },
+    ]);
+  });
+
+  it('treats an offer as an active role', () => {
+    const ctx = build([role({ status: 'offer' })], [interview()]);
+    expect(ctx.activeRoles).toHaveLength(1);
+    expect(ctx.upcomingInterviews).toHaveLength(1);
+  });
+
+  it('works out the pipeline numbers from every role, closed ones included', () => {
+    const closed = Array.from({ length: 10 }, (_, i) => role({ id: `x${i}`, status: 'rejected' }));
+    const ctx = build([role(), ...closed], [interview({ applicationId: 'x0', scheduledAt: '2026-12-05T18:00:00.000Z' })]);
+    expect(ctx.activeRoles).toHaveLength(1);
+    expect(ctx.pipelineNumbers).toMatchObject({
+      rolesByStage: { interviewing: 1, rejected: 10 },
+      responseRate: { rolesInRate: 11, reachedScreenOrLater: 2, atLeastPercent: 18, tooFewToJudge: false },
+    });
+  });
+
   it('lists at most 20 interviews, and the most recently active roles first', () => {
     const ctx = build(
       [role({ id: 'old', company: 'Old', updatedAt: '2026-11-01T18:00:00.000Z' }), role()],
@@ -145,9 +177,9 @@ describe('buildChatContext', () => {
   });
 
   it('shortens every free-text field, so one saved value cannot make a call expensive', () => {
-    const huge = 'x'.repeat(100_000);
-    const ctx = build([role({ company: huge, roleTitle: huge, status: huge })], [interview({ type: huge })]);
-    expect(JSON.stringify(ctx).length).toBeLessThan(2_000);
+    const sizeWith = (text: string) =>
+      JSON.stringify(build([role({ company: text, roleTitle: text, status: text })], [interview({ type: text })])).length;
+    expect(sizeWith('x'.repeat(100_000))).toBe(sizeWith('x'.repeat(80)));
   });
 
   it('drops targets the user never chose', () => {
