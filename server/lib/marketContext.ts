@@ -290,7 +290,7 @@ export async function getMarketContext(input: {
   const left = Math.min(MAX_SEARCH_MS, input.startedAt.getTime() + TOTAL_MS - Date.now());
   if (left < MIN_SEARCH_MS) return notRun('no_time');
 
-  // The search can also wait for a free slot or a Google token, which the signal can't interrupt. So
+  // The search can also wait for a Google token, which the signal can't interrupt. So
   // stop waiting for it here; it does its own bookkeeping when it ends.
   const signal = AbortSignal.timeout(left);
   const outOfTime = new Promise<MarketContext>((resolve) => {

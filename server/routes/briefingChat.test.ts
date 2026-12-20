@@ -3,6 +3,7 @@ import http from 'node:http';
 import { createApp } from '../app.js';
 import { communications, dailyBriefings, interviews } from '../db/schema.js';
 import { chatSpendKey, chatTurnsKey, getAiSpendLedger, marketSpendKey, marketTurnsKey, pacificDay, registerAiSpendLedger } from '../lib/aiSpend.js';
+import { generateLlmCompletion } from '../lib/llmClient.js';
 import { createSessionToken } from '../lib/session.js';
 import { createTestDb, seedApplication, seedInboundEmail, seedTestUser } from '../lib/testDb.js';
 
@@ -283,6 +284,32 @@ describe('when Gemini does not answer', () => {
     expect((await ask()).status).toBe(503);
     expect(turns()).toBe(0);
     expect(getAiSpendLedger()!.spentMicros(chatSpendKey(pacificDay(new Date())))).toBeGreaterThan(0);
+  });
+
+  it('a question that waits too long for a free slot is turned away quickly and gives the turn back', async () => {
+    const waitedTooLong = new AbortController();
+    const real = AbortSignal.timeout.bind(AbortSignal);
+    jest.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => (ms === 10_000 ? waitedTooLong.signal : real(ms)));
+    let finish = () => {};
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    vertex.mockImplementation(async () => {
+      await held;
+      return vertexOk();
+    });
+    const email = () => generateLlmCompletion({ purpose: 'extract', systemPrompt: 's', userPrompt: 'u' });
+    const busy = [email(), email(), email(), email()];
+
+    const asking = ask();
+    while (turns() === 0) await new Promise((r) => setTimeout(r, 5)); // the question is in the queue
+    waitedTooLong.abort();
+    const res = await asking; // every slot is still taken
+    expect(res.status).toBe(503);
+    expect((await res.json()).code).toBe('chat_unavailable');
+    expect(turns()).toBe(0);
+
+    finish();
+    await Promise.all(busy);
+    expect(vertex).toHaveBeenCalledTimes(4);
   });
 
   it('an answer cut off at the limit asks for a narrower question, and uses the turn (it was billed)', async () => {
