@@ -53,6 +53,7 @@ describe('privacy page: AI processing', () => {
     const ai = sectionText('AI processing');
     expect(ai).toMatch(/doesn't use this data to train its AI models without our permission/);
     expect(ai).toMatch(/keeps job market searches for up to 3 days/);
+    expect(ai).toMatch(/may log some of it to check for abuse/);
   });
 
   it('says OpenAI did this before, and could again', () => {

@@ -119,8 +119,8 @@ export default function PrivacyPage() {
             >
               how Google Cloud&apos;s AI handles data
             </a>
-            . Google may keep some of this data for a limited time, for example to check for abuse.
-            It says it keeps job market searches for up to 3 days, and we can&apos;t turn that off.
+            . Google may store some of it briefly, for up to 24 hours, to answer faster, and may log
+            some of it to check for abuse. It says it keeps job market searches for up to 3 days, and we can&apos;t turn that off.
           </p>
           <p>
             On November 17, 2026, the app moved from OpenAI to Gemini. Data sent to OpenAI before
