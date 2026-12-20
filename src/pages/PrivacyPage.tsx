@@ -55,7 +55,8 @@ export default function PrivacyPage() {
 
         <Section title="Who else handles your data">
           <p>
-            <strong>Google</strong> signs you in. <strong>Postmark</strong> receives every email
+            <strong>Google</strong> signs you in and runs the AI, which processes your email text
+            and job search data, as described below. <strong>Postmark</strong> receives every email
             you forward and delivers it to the app (
             <a
               href="https://postmarkapp.com/privacy-policy"
@@ -65,39 +66,84 @@ export default function PrivacyPage() {
             >
               Postmark privacy
             </a>
-            ). <strong>Fly.io</strong> hosts the server and database. <strong>OpenAI</strong>{' '}
-            processes email text, as described below. <strong>Google Analytics</strong> counts
-            which screens are opened, with its own cookies but no personal data. If you use
-            Report a problem, your message, your email address and the page you were on go to
-            our team on <strong>Slack</strong> and, through Postmark, to our feedback inbox, so we
+            ). <strong>Fly.io</strong> hosts the server and database.{' '}
+            <strong>Google Analytics</strong> counts which screens are opened, with its own
+            cookies but no personal data. If you use Report a problem, your message, your email
+            address and the page you were on go to our team on <strong>Slack</strong> and, through Postmark, to our feedback inbox, so we
             can read and answer it.
           </p>
         </Section>
 
         <Section title="AI processing">
           <p>
-            To sort and summarize your email, the app sends the text of each forwarded email,
-            and a summary of your job search for the daily brief, to OpenAI. When you click
-            Draft reply, it sends that email and, if you&apos;ve linked it to an application, the
-            application&apos;s stage, agency, and applied, submitted and interview dates. OpenAI&apos;s own
-            terms cover how it handles that data; see{' '}
+            The AI is Google&apos;s Gemini, run on Google Cloud. Here is what the app sends it:
+          </p>
+          <p>
+            <strong>To sort and summarize your email:</strong> the subject, sender and text of each
+            email the app receives, whether you forwarded it or it was sent straight to the
+            app&apos;s address.
+          </p>
+          <p>
+            <strong>For the daily brief:</strong> a summary of your job search. It includes your
+            goals and application counts, the companies, roles, stages and dates in your pipeline,
+            your upcoming interviews, the subjects and senders of recent recruiter emails, and the
+            subjects of recent messages logged in the app.
+          </p>
+          <p>
+            <strong>When you click Draft reply:</strong> that email, including any earlier
+            messages quoted in it, what the app extracted from it, your name, and the other
+            person&apos;s name and email address. If the email is linked to an application, also its
+            stage, agency, and applied, submitted and interview dates.
+          </p>
+          <p>
+            <strong>If chat is turned on for your account:</strong> your question, the recent
+            conversation, the brief, your goal progress, your pipeline numbers, and the companies,
+            roles, stages and dates of your active applications and upcoming interviews.
+          </p>
+          <p>
+            If you ask chat about the job market, the app may also run a <strong>Google Search</strong>{' '}
+            on a short general topic that the AI writes, such as &ldquo;platform engineer
+            hiring&rdquo;. Your question and pipeline are not sent to that search, but the AI
+            writes the topic after reading them. It is told to leave out names and personal details,
+            and the app checks for companies in your pipeline, but a detail could occasionally slip
+            through.
+          </p>
+          <p>
+            Google says it doesn&apos;t use this data to train its AI models without our permission.
+            See{' '}
+            <a
+              href="https://docs.cloud.google.com/vertex-ai/generative-ai/docs/vertex-ai-zero-data-retention"
+              target="_blank"
+              rel="noreferrer"
+              className="text-blue-600 hover:underline"
+            >
+              how Google Cloud&apos;s AI handles data
+            </a>
+            . Google may store some of it briefly, for up to 24 hours, to answer faster, and may log
+            some of it to check for abuse. It says it keeps job market searches for up to 3 days, and we can&apos;t turn that off.
+          </p>
+          <p>
+            On November 17, 2026, the app moved from OpenAI to Gemini. Data sent to OpenAI before
+            that is covered by{' '}
             <a
               href="https://openai.com/policies/"
               target="_blank"
               rel="noreferrer"
               className="text-blue-600 hover:underline"
             >
-              openai.com/policies
+              OpenAI&apos;s terms
             </a>
-            .
+            . If Gemini has a serious problem, we may switch back to OpenAI.
           </p>
         </Section>
 
         <Section title="If the AI limit is reached">
           <p>
-            The app is free, and its AI runs on a monthly budget. If that budget is used up, the
-            AI pauses until the next month. Your forwarded emails are still saved and sorted by
-            simpler built-in rules, and the daily brief is written without AI until then.
+            The app is free, and its AI runs on a daily budget. If that budget is used up, the
+            AI pauses until the next day, Pacific time. Your forwarded emails are still saved and
+            sorted by simpler built-in rules, and the daily brief is written without AI until then.
+            Draft reply gives you a basic template instead, and chat pauses. Chat also has smaller
+            daily limits of its own.
           </p>
         </Section>
 
