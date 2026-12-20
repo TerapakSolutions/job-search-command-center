@@ -67,31 +67,46 @@ export default function PrivacyPage() {
               Postmark privacy
             </a>
             ). <strong>Fly.io</strong> hosts the server and database.{' '}
-            <strong>Google Analytics</strong> counts which screens are opened, with its own cookies but no personal data. If you use
-            Report a problem, your message, your email address and the page you were on go to
-            our team on <strong>Slack</strong> and, through Postmark, to our feedback inbox, so we
+            <strong>Google Analytics</strong> counts which screens are opened, with its own
+            cookies but no personal data. If you use Report a problem, your message, your email
+            address and the page you were on go to our team on <strong>Slack</strong> and, through Postmark, to our feedback inbox, so we
             can read and answer it.
           </p>
         </Section>
 
         <Section title="AI processing">
           <p>
-            The AI is Google&apos;s Gemini, run on Google Cloud. To sort and summarize your email,
-            the app sends it the text of each forwarded email, and a summary of your job search
-            for the daily brief. When you click Draft reply, it sends that email, your name and, if
-            you&apos;ve linked the email to an application, the application&apos;s stage, agency, and
-            applied, submitted and interview dates.
+            The AI is Google&apos;s Gemini, run on Google Cloud. Here is what the app sends it:
           </p>
           <p>
-            <strong>Chat on the daily brief</strong> is in testing and only on for accounts we approve. If you have
-            it, each question sends Gemini your question, the recent conversation, the brief, your
-            goal progress, your pipeline numbers, and the companies, roles, stages and dates of your
-            active applications and upcoming interviews. If you ask about the job market, the app
-            also runs a Google Search. That search gets only a short general topic, such as
-            &ldquo;platform engineer hiring&rdquo;, not your question or your pipeline.
+            <strong>To sort and summarize your email:</strong> the subject, sender and text of each
+            forwarded email.
           </p>
           <p>
-            Google says it doesn&apos;t use this data to train its AI models without our permission. See{' '}
+            <strong>For the daily brief:</strong> a summary of your job search. It includes your
+            goals, the companies, roles and dates in your pipeline, and the subjects and senders of
+            recent recruiter emails.
+          </p>
+          <p>
+            <strong>When you click Draft reply:</strong> that email, your name and the other
+            person&apos;s name and address. If you&apos;ve linked the email to an application, also
+            its stage, agency, and applied, submitted and interview dates.
+          </p>
+          <p>
+            <strong>If chat is turned on for your account:</strong> your question, the recent
+            conversation, the brief, your goal progress, your pipeline numbers, and the companies,
+            roles, stages and dates of your active applications and upcoming interviews.
+          </p>
+          <p>
+            If you ask chat about the job market, the app also runs a <strong>Google Search</strong>{' '}
+            on a short general topic that the AI writes, such as &ldquo;platform engineer
+            hiring&rdquo;. Your question and pipeline are not sent to that search. The AI is told to
+            leave out names and personal details, and the app checks for companies in your pipeline,
+            but a detail could occasionally slip through.
+          </p>
+          <p>
+            Google says it doesn&apos;t use this data to train its AI models without our permission.
+            See{' '}
             <a
               href="https://docs.cloud.google.com/vertex-ai/generative-ai/docs/vertex-ai-zero-data-retention"
               target="_blank"
@@ -103,8 +118,8 @@ export default function PrivacyPage() {
             , including what it may keep and for how long.
           </p>
           <p>
-            Until November 17, 2026, OpenAI did this work, so email sent before then was processed
-            under{' '}
+            On November 17, 2026, the app moved from OpenAI to Gemini. Data sent to OpenAI before
+            that is covered by{' '}
             <a
               href="https://openai.com/policies/"
               target="_blank"
@@ -113,16 +128,15 @@ export default function PrivacyPage() {
             >
               OpenAI&apos;s terms
             </a>
-            . If Gemini has a serious problem, we may switch back to OpenAI, and we&apos;ll update
-            this page if we do.
+            . If Gemini has a serious problem, we may switch back to OpenAI.
           </p>
         </Section>
 
         <Section title="If the AI limit is reached">
           <p>
             The app is free, and its AI runs on a daily budget. If that budget is used up, the
-            AI pauses until the next day, Pacific time. Your forwarded emails are still saved and sorted by
-            simpler built-in rules, and the daily brief is written without AI until then.
+            AI pauses until the next day, Pacific time. Your forwarded emails are still saved and
+            sorted by simpler built-in rules, and the daily brief is written without AI until then.
           </p>
         </Section>
 

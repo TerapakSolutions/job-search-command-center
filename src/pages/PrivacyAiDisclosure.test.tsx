@@ -30,22 +30,25 @@ describe('privacy page: AI processing', () => {
 
   it('says what email, brief and draft replies send to Google Gemini', () => {
     const ai = sectionText('AI processing');
-    expect(ai).toMatch(/text of each forwarded email/);
-    expect(ai).toMatch(/summary of your job search for the daily brief/);
+    expect(ai).toMatch(/subject, sender and text of each forwarded email/);
+    expect(ai).toMatch(/daily brief: a summary of your job search/);
+    expect(ai).toMatch(/subjects and senders of recent recruiter emails/);
     expect(ai).toMatch(/Google's Gemini/);
     expect(ai).toMatch(/Draft reply/);
   });
 
-  it('says what chat sends, and that a search gets only a general topic', () => {
+  it('says what chat sends, and what a job market search can send', () => {
     const ai = sectionText('AI processing');
     expect(ai).toMatch(/your question, the recent conversation, the brief/);
     expect(ai).toMatch(/Google Search/);
-    expect(ai).toMatch(/only a short general topic/);
+    expect(ai).toMatch(/short general topic that the AI writes/);
+    expect(ai).toMatch(/question and pipeline are not sent to that search/);
+    expect(ai).toMatch(/could occasionally slip through/);
   });
 
   it('says OpenAI did this before, and could again', () => {
     const ai = sectionText('AI processing');
-    expect(ai).toMatch(/Until November 17, 2026, OpenAI/);
+    expect(ai).toMatch(/On November 17, 2026, the app moved from OpenAI to Gemini/);
     expect(ai).toMatch(/switch back to OpenAI/);
   });
 
