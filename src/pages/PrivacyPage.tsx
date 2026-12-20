@@ -80,17 +80,20 @@ export default function PrivacyPage() {
           </p>
           <p>
             <strong>To sort and summarize your email:</strong> the subject, sender and text of each
-            forwarded email.
+            email the app receives, whether you forwarded it or it was sent straight to the
+            app&apos;s address.
           </p>
           <p>
             <strong>For the daily brief:</strong> a summary of your job search. It includes your
-            goals, the companies, roles and dates in your pipeline, and the subjects and senders of
-            recent recruiter emails.
+            goals and application counts, the companies, roles, stages and dates in your pipeline,
+            your upcoming interviews, the subjects and senders of recent recruiter emails, and the
+            subjects of recent messages logged in the app.
           </p>
           <p>
-            <strong>When you click Draft reply:</strong> that email, your name and the other
-            person&apos;s name and address. If you&apos;ve linked the email to an application, also
-            its stage, agency, and applied, submitted and interview dates.
+            <strong>When you click Draft reply:</strong> that email, including any earlier
+            messages quoted in it, what the app extracted from it, your name, and the other
+            person&apos;s name and email address. If the email is linked to an application, also its
+            stage, agency, and applied, submitted and interview dates.
           </p>
           <p>
             <strong>If chat is turned on for your account:</strong> your question, the recent
@@ -98,11 +101,12 @@ export default function PrivacyPage() {
             roles, stages and dates of your active applications and upcoming interviews.
           </p>
           <p>
-            If you ask chat about the job market, the app also runs a <strong>Google Search</strong>{' '}
+            If you ask chat about the job market, the app may also run a <strong>Google Search</strong>{' '}
             on a short general topic that the AI writes, such as &ldquo;platform engineer
-            hiring&rdquo;. Your question and pipeline are not sent to that search. The AI is told to
-            leave out names and personal details, and the app checks for companies in your pipeline,
-            but a detail could occasionally slip through.
+            hiring&rdquo;. Your question and pipeline are not sent to that search, but the AI
+            writes the topic after reading them. It is told to leave out names and personal details,
+            and the app checks for companies in your pipeline, but a detail could occasionally slip
+            through.
           </p>
           <p>
             Google says it doesn&apos;t use this data to train its AI models without our permission.
@@ -115,7 +119,8 @@ export default function PrivacyPage() {
             >
               how Google Cloud&apos;s AI handles data
             </a>
-            , including what it may keep and for how long.
+            . Google may keep some of this data for a limited time, for example to check for abuse.
+            It says it keeps job market searches for up to 3 days, and we can&apos;t turn that off.
           </p>
           <p>
             On November 17, 2026, the app moved from OpenAI to Gemini. Data sent to OpenAI before
@@ -137,6 +142,8 @@ export default function PrivacyPage() {
             The app is free, and its AI runs on a daily budget. If that budget is used up, the
             AI pauses until the next day, Pacific time. Your forwarded emails are still saved and
             sorted by simpler built-in rules, and the daily brief is written without AI until then.
+            Draft reply gives you a basic template instead, and chat pauses. Chat also has smaller
+            daily limits of its own.
           </p>
         </Section>
 

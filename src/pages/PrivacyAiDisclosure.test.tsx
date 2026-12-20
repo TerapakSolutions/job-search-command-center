@@ -30,20 +30,29 @@ describe('privacy page: AI processing', () => {
 
   it('says what email, brief and draft replies send to Google Gemini', () => {
     const ai = sectionText('AI processing');
-    expect(ai).toMatch(/subject, sender and text of each forwarded email/);
+    expect(ai).toMatch(/subject, sender and text of each email the app receives/);
     expect(ai).toMatch(/daily brief: a summary of your job search/);
     expect(ai).toMatch(/subjects and senders of recent recruiter emails/);
     expect(ai).toMatch(/Google's Gemini/);
-    expect(ai).toMatch(/Draft reply/);
+    expect(ai).toMatch(/Draft reply: that email/);
+    expect(ai).toMatch(/your name, and the other person's name and email address/);
+    expect(ai).toMatch(/stage, agency, and applied, submitted and interview dates/);
   });
 
   it('says what chat sends, and what a job market search can send', () => {
     const ai = sectionText('AI processing');
     expect(ai).toMatch(/your question, the recent conversation, the brief/);
+    expect(ai).toMatch(/companies, roles, stages and dates of your active applications/);
     expect(ai).toMatch(/Google Search/);
     expect(ai).toMatch(/short general topic that the AI writes/);
     expect(ai).toMatch(/question and pipeline are not sent to that search/);
     expect(ai).toMatch(/could occasionally slip through/);
+  });
+
+  it('says what Google may do with the data', () => {
+    const ai = sectionText('AI processing');
+    expect(ai).toMatch(/doesn't use this data to train its AI models without our permission/);
+    expect(ai).toMatch(/keeps job market searches for up to 3 days/);
   });
 
   it('says OpenAI did this before, and could again', () => {
