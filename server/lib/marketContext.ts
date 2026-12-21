@@ -77,7 +77,8 @@ const JOB_WORDS = new Set([
     'current recent latest labor labour postings listings signals conditions search seekers candidates ' +
     'applicants employers response timeline year this state front end back from home return per range ' +
     'ranges change impact tester vp sr jr ghosting sre offer offers callback callbacks opening holiday ' +
-    'holidays seasonal slowing down'
+    'holidays seasonal slowing down leadership leader leaders solution insurtech healthtech edtech ' +
+    'proptech regtech saas times directors architects quarter quarterly'
   ).split(' '),
 ]);
 /** Last words of a company's name that people often leave out. */
@@ -152,17 +153,43 @@ function namesCompany(topicWords: string[], company: string): boolean {
  * spell out a company in the pipeline, which can be made of such words.
  */
 export function safeMarketTopic(topic: string, companies: string[]): string | null {
+  const checked = checkMarketTopic(topic, companies);
+  return 'topic' in checked ? checked.topic : null;
+}
+
+/**
+ * Why checkMarketTopic refused a topic, for the log. Fixed words and counts only, never the topic:
+ * the type keeps it that way.
+ */
+export type TopicRefusal =
+  | 'too_long'
+  | 'has_digit'
+  | 'other_characters'
+  | 'word_count'
+  | `off_list, ${number} of ${number} words`
+  | 'company';
+
+/**
+ * The topic, or which rule refused it: off_list gives how many words aren't everyday job words,
+ * never which; company means a pipeline company, never which.
+ */
+export function checkMarketTopic(topic: string, companies: string[]): { topic: string } | { refused: TopicRefusal } {
   const plain = topic
     // "U.S." would split into two letters that aren't words.
     .replace(/\bU\.S\.?/gi, 'US')
     .replace(/(?<=\w)-(?=\w)|[/&,.?!()'’"“”]/g, ' ')
     .replace(/ +/g, ' ')
     .trim();
-  if (plain.length > MAX_TOPIC_CHARS || !/^[a-z]+(?: [a-z]+)*$/i.test(plain)) return null;
+  if (plain.length > MAX_TOPIC_CHARS) return { refused: 'too_long' };
+  if (/\d/.test(plain)) return { refused: 'has_digit' };
+  if (!/^[a-z]+(?: [a-z]+)*$/i.test(plain)) return { refused: 'other_characters' };
   const words = wordsOf(plain);
-  if (words.length < MIN_TOPIC_WORDS || words.length > MAX_TOPIC_WORDS) return null;
-  if (!words.every((word) => JOB_WORDS.has(word))) return null;
-  return companies.some((company) => namesCompany(words, company)) ? null : plain;
+  if (words.length < MIN_TOPIC_WORDS || words.length > MAX_TOPIC_WORDS) return { refused: 'word_count' };
+  // Company first, so a topic naming an unusual pipeline company logs as company, not as a word
+  // the list is missing. Either way nothing is sent.
+  if (companies.some((company) => namesCompany(words, company))) return { refused: 'company' };
+  const offList = words.filter((word) => !JOB_WORDS.has(word)).length;
+  return offList ? { refused: `off_list, ${offList} of ${words.length} words` } : { topic: plain };
 }
 
 function webUrl(value: unknown): URL | null {
@@ -256,8 +283,9 @@ export async function getMarketContext(input: {
   companies: string[];
   startedAt: Date;
 }): Promise<MarketContext> {
-  const topic = safeMarketTopic(input.topic, input.companies);
-  if (!topic) return notRun('topic_refused');
+  const checked = checkMarketTopic(input.topic, input.companies);
+  if (!('topic' in checked)) return notRun(`topic_refused, ${checked.refused}`);
+  const { topic } = checked;
   const left = Math.min(MAX_SEARCH_MS, input.startedAt.getTime() + TOTAL_MS - Date.now());
   if (left < MIN_SEARCH_MS) return notRun('no_time');
 

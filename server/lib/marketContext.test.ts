@@ -1,8 +1,42 @@
 /** @jest-environment node */
 import type { GeminiResponse } from './geminiVertex.js';
-import { readMarketContext, safeMarketTopic } from './marketContext.js';
+import { checkMarketTopic, readMarketContext, safeMarketTopic } from './marketContext.js';
 
 // Invented companies, sources and findings throughout.
+
+describe('checkMarketTopic', () => {
+  it.each([
+    ['platform engineer hiring', [], { topic: 'platform engineer hiring' }],
+    ['platform engineer 2026', [], { refused: 'has_digit' }],
+    ['platform engineer #hiring', [], { refused: 'other_characters' }],
+    ['engineer ' + 'hiring '.repeat(12), [], { refused: 'too_long' }],
+    ['hiring', [], { refused: 'word_count' }],
+    ['platform engineer hiring jobs market trends demand outlook now', [], { refused: 'word_count' }],
+    ['zorbish engineer quixle hiring', [], { refused: 'off_list, 2 of 4 words' }],
+    ['swift developer jobs', ['Swift Harbor Freight'], { refused: 'company' }],
+    // The new words must stay out of the company check's ordinary words.
+    ['engineering leadership hiring', ['Leadership Lantern'], { refused: 'company' }],
+    ['saas sales hiring', ['Saas Harbor'], { refused: 'company' }],
+    // An unusual company name is reported as company, not as a missing word.
+    ['quillmark engineer hiring', ['Quillmark'], { refused: 'company' }],
+  ])('%p with companies %p gives %p, and the reason never holds the topic', (topic, companies, expected) => {
+    const checked = checkMarketTopic(topic, companies);
+    expect(checked).toEqual(expected);
+    if ('refused' in checked) for (const word of topic.split(' ')) if (word.length > 3) expect(checked.refused).not.toContain(word);
+  });
+
+  it.each([
+    'engineering leadership hiring',
+    'solution architect hiring',
+    'insurtech hiring',
+    'recruiter response times',
+    'saas sales hiring',
+    'quarterly hiring outlook',
+    ...'leader leaders healthtech edtech proptech regtech directors architects quarter'.split(' ').map((w) => `${w} hiring`),
+  ])('allows %p', (topic) => {
+    expect(checkMarketTopic(topic, [])).toEqual({ topic });
+  });
+});
 
 describe('safeMarketTopic', () => {
   it.each([
