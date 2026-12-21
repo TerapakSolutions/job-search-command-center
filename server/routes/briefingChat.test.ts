@@ -234,7 +234,9 @@ describe('which brief, and what is sent', () => {
     expect(system).toMatch(/make no claims about the job market, not even as a likely reason/i);
     expect(system).toMatch(/when the question is about the job market, don't say market data is missing/i);
     expect(system).not.toMatch(/you have no job market data/i); // the market section may follow
-    expect(system).toMatch(/"marketTopic"/);
+    expect(system).toMatch(/Reply with a JSON object with two fields, "answer" and then "marketTopic"/);
+    expect(system).toMatch(/When the question is about the job market, and only then, also put a search topic/);
+    expect(system).toMatch(/"US", not "U\.S\."/);
     expect(system).toMatch(/never put a company.*in the topic/i);
     expect(system).toMatch(/"senior", not "Sr\."/);
     expect(system).toMatch(/call the figures "your pipeline", never by the names of fields in the data, such as pipelineNumbers/i);
@@ -265,7 +267,7 @@ describe('which brief, and what is sent', () => {
     expect(turns()).toBe(1);
   });
 
-  it.each(['none', 'None.', 'N/A', 'n/a', 'NA', 'null', 'not applicable', 'No topic'])(
+  it.each(['none', 'None.', 'N/A', 'n/a', 'NA', 'null', 'not applicable', 'No topic', 'None needed', 'N/A - not a market question', 'not a market question', '-', '—', '.', '(none)', 'empty', 'N.A.', 'nothing'])(
     'treats a topic of %p as no topic: no search and no market section',
     async (marketTopic) => {
       vertex.mockResolvedValue(vertexOk(chatReply('Quillmark, Monday.', marketTopic)));
@@ -273,6 +275,11 @@ describe('which brief, and what is sent', () => {
       expect(vertex).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('reads a reply wrapped in a code fence', async () => {
+    vertex.mockResolvedValue(vertexOk('```json\n' + chatReply('Quillmark, Monday.') + '\n```'));
+    expect(await (await ask()).json()).toEqual({ answer: 'Quillmark, Monday.' });
+  });
 
   it('shows the answer as written, with no field names, quotes or topic in it', async () => {
     vertex.mockResolvedValue(vertexOk(chatReply('  Quillmark, Monday.\nPrepare today.  ')));

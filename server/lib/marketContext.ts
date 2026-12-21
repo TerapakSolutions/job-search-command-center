@@ -73,7 +73,10 @@ const JOB_WORDS = new Set([
     'representative representatives rep apprentice apprenticeship intern interns trainee advisor adviser ' +
     'human resources resource team teams elementary middle high secondary store stores cybersecurity ' +
     'generative llm llms prompt mlops kubernetes firmware account game games video vs versus wage ' +
-    'shortage shortages freeze interview interviews process help desk'
+    'shortage shortages freeze interview interviews process help desk ' +
+    'current recent latest labor labour postings listings signals conditions search seekers candidates ' +
+    'applicants employers response timeline year this state front end back from home return per range ' +
+    'ranges change impact tester vp sr jr'
   ).split(' '),
 ]);
 /** Last words of a company's name that people often leave out. */
@@ -149,6 +152,9 @@ function namesCompany(topicWords: string[], company: string): boolean {
  */
 export function safeMarketTopic(topic: string, companies: string[]): string | null {
   const plain = topic
+    // "U.S." would split into two letters that aren't words.
+    .replace(/\bU\.S\.A\.?/gi, 'USA')
+    .replace(/\bU\.S\.?/gi, 'US')
     .replace(/(?<=\w)-(?=\w)|[/&,.?!()'’"“”]/g, ' ')
     .replace(/ +/g, ' ')
     .trim();

@@ -107,8 +107,9 @@ export default function PrivacyPage() {
             writes the topic after reading them. The app runs the search only if every word of the
             topic is on its list of everyday job words, such as &ldquo;senior&rdquo; or
             &ldquo;nurse&rdquo;, and the app checks the topic for companies in your pipeline.
-            Numbers, links and email addresses are never sent. A name that is also an everyday job
-            word, such as &ldquo;Ruby&rdquo;, could still get through.
+            Numbers, links and email addresses are never sent. A name or place that is also an
+            everyday job word, such as &ldquo;Ruby&rdquo; or &ldquo;Mobile&rdquo;, could still get
+            through.
           </p>
           <p>
             Google says it doesn&apos;t use this data to train its AI models without our permission.

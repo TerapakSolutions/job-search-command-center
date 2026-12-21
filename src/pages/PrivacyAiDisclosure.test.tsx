@@ -49,7 +49,7 @@ describe('privacy page: AI processing', () => {
     expect(ai).toMatch(/only if every word of the topic is on its list of everyday job words/);
     expect(ai).toMatch(/checks the topic for companies in your pipeline/);
     expect(ai).toMatch(/Numbers, links and email addresses are never sent/);
-    expect(ai).toMatch(/A name that is also an everyday job word, such as [“"]Ruby[”"], could still get through/);
+    expect(ai).toMatch(/A name or place that is also an everyday job word, such as [“"]Ruby[”"] or [“"]Mobile[”"], could still get through/);
   });
 
   it('says what Google may do with the data', () => {

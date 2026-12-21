@@ -14,7 +14,7 @@ describe('safeMarketTopic', () => {
     ['a name in brackets', 'engineer hiring (Whitlow)'],
     ['a place', 'engineer hiring in Portland'],
     ['a company not in the pipeline', 'Brightwave engineer hiring'],
-    ['an abbreviation the list does not have', 'Sr engineer hiring'],
+    ['an abbreviation the list does not have', 'Mgr engineer hiring'],
     ['a made-up word', 'zorblat engineer hiring'],
   ])('refuses any word that is not an everyday job word: %s', (_name, topic) => {
     expect(safeMarketTopic(topic, [])).toBeNull();
@@ -27,6 +27,9 @@ describe('safeMarketTopic', () => {
     ['Ruby Labs', 'ruby developer jobs'],
     ['Nurse Co', 'nurse jobs'],
     ['Hotel Group', 'hotel jobs'],
+    ['Swift Harbor Freight', 'swift developer jobs'], // its telling word is a job word, not its whole name
+    ['Swïft Co', 'swift developer jobs'], // accents are folded
+    ['R', 'R developer hiring'], // one letter: only the whole-name rule catches it
   ])('still refuses a company named %p, though its name is a job word: %p', (company, topic) => {
     expect(safeMarketTopic(topic, [company])).toBeNull();
     expect(safeMarketTopic(topic, [])).toBe(topic); // control: allowed when it isn't in the pipeline
@@ -43,6 +46,14 @@ describe('safeMarketTopic', () => {
     'tech hiring freeze',
     'help desk technician jobs',
     'nurse shortage',
+    'job market signals',
+    'current tech job market',
+    'labor market trends',
+    'front end developer hiring',
+    'work from home jobs',
+    'state of tech hiring',
+    'VP engineering hiring',
+    'Sr Java developer hiring',
     'senior software engineer hiring',
     'registered nurse demand',
     'entry level data analyst jobs',
@@ -53,6 +64,14 @@ describe('safeMarketTopic', () => {
     'accountant hiring outlook',
   ])('allows a topic made only of everyday job words: %p', (topic) => {
     expect(safeMarketTopic(topic, [])).toBe(topic);
+  });
+
+  it.each([
+    ['U.S. software engineer hiring', 'US software engineer hiring'],
+    ['hiring in the U.S.', 'hiring in the US'],
+    ['U.S.A. nurse demand', 'USA nurse demand'],
+  ])('reads %p as one word', (topic, expected) => {
+    expect(safeMarketTopic(topic, [])).toBe(expected);
   });
 
   const companies = ['Quillmark', 'Fernhollow Labs, Inc.', 'J.P. Saltmere', 'Café Orvane', 'Lúma', 'Cloud Systems'];
