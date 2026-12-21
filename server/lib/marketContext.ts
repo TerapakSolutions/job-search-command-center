@@ -3,8 +3,8 @@ import type { GeminiResponse } from './geminiVertex.js';
 import { generateMarketSearch, LlmNotBilledError, LlmQuotaError, LlmSlotWaitError } from './llmClient.js';
 
 /**
- * Market context for chat on the daily brief (#168). Chat ends its answer with a general topic when
- * the question is about the job market. A second Gemini call searches Google for that topic. It is
+ * Market context for chat on the daily brief (#168). When the question is about the job market, chat's
+ * reply carries a general topic beside the answer. A second Gemini call searches Google for that topic. It is
  * sent only the topic and today's date, never the question, the brief or the pipeline.
  *
  * Google's terms keep search results apart from other content, so they go back in their own field and
@@ -23,25 +23,9 @@ const MAX_SEARCH_MS = 20_000;
 const MIN_SEARCH_MS = 5_000;
 
 /**
- * The topic marker, where the AI is asked to put it: at the start of a line, or after a finished
- * sentence. It needs its colon (or nothing at all after it), so a sentence that only mentions the
- * marker is left alone.
- */
-const CLOSERS = `["'”’)\\]*_\`]*`;
-const TOPIC_MARKER = new RegExp(
-  `(?:(^(?:[ \\t\\-*#>•(\\["“_\`]|\\d+[.)])*)|(?<=[.!?]${CLOSERS})[ \\t]*[*_\`"“(\\[]*)` +
-    `MARKET[_ ]TOPIC[*_\`]*[ \\t]*(?::(.*)|$)\\n?`,
-  'gim',
-);
-const SENTENCE_END = new RegExp(`[.!?]${CLOSERS}[ \\t]+(?=\\S)`, 'g');
-const ABBREVIATION = /\b(?:[a-z]|sr|jr|vs)$/i;
-/** A quoted marker inside a sentence: text goes on after the closing quote. */
-const QUOTED = /["”`][ \t]+\w/;
-const NO_TOPIC = /^(?:none|n\/a|not applicable)\b|^na$/i;
-
-/**
  * Words that don't identify a company by themselves, though many names use one. Any other word of a
- * company's name refuses the topic, so a word missing here can only refuse too much.
+ * company's name refuses the topic, so a word missing here can only refuse too much. Keep this list
+ * short: a word added here stops counting as part of a company's name.
  */
 const ORDINARY_WORDS = new Set(
   (
@@ -62,6 +46,40 @@ const ORDINARY_WORDS = new Set(
     'hiring hire recruiting staffing openings opportunities employment workforce market demand trends salary salaries wages pay compensation layoffs talent work people'
   ).split(' '),
 );
+
+/**
+ * Everyday job words. A search topic may use only these, so only these words can reach Google. A few
+ * are also names or places (Ruby, Mobile), so this narrows what can leave rather than ruling a name
+ * out. A word missing here can only refuse too much.
+ */
+const JOB_WORDS = new Set([
+  ...ORDINARY_WORDS,
+  ...(
+    'accountant accountants actuary attorney lawyer lawyers paralegal nurse nurses registered ' +
+    'practitioner physician doctor doctors pharmacist pharmacy therapist therapy dental dentist ' +
+    'hygienist veterinary technician technicians teacher teachers teaching professor tutor school ' +
+    'schools university academic librarian counselor psychologist social worker workers driver drivers ' +
+    'truck delivery warehouse mechanic electrician plumber welder carpenter machinist operator operators ' +
+    'cashier clerk receptionist assistant assistants administrative office executive executives ' +
+    'recruiter recruiters writer writers editor editors journalist copywriter translator photographer ' +
+    'artist creative chef cook restaurant hospitality hotel travel transportation aviation pilot pilots ' +
+    'real estate agent agents broker property police firefighter guard nonprofit java python javascript ' +
+    'typescript node js react sql golang go rust ruby rails php scala kotlin swift ios android dotnet ' +
+    'net c r fullstack graphic visual researcher researchers statistician economist economics actuarial ' +
+    'entry level mid part time freelance internship internships graduate graduates grad outlook growth ' +
+    'trend competition competitive benefits unemployment economy layoff skills skill certification ' +
+    'certifications rate rates average median pace slowdown hot cold strong weak rising falling vice ' +
+    'president head chief officer officers supervisor supervisors coordinator coordinators planner ' +
+    'representative representatives rep apprentice apprenticeship intern interns trainee advisor adviser ' +
+    'human resources resource team teams elementary middle high secondary store stores cybersecurity ' +
+    'generative llm llms prompt mlops kubernetes firmware account game games video vs versus wage ' +
+    'shortage shortages freeze interview interviews process help desk ' +
+    'current recent latest labor labour postings listings signals conditions search seekers candidates ' +
+    'applicants employers response timeline year this state front end back from home return per range ' +
+    'ranges change impact tester vp sr jr ghosting sre offer offers callback callbacks opening holiday ' +
+    'holidays seasonal slowing down'
+  ).split(' '),
+]);
 /** Last words of a company's name that people often leave out. */
 const OPTIONAL_LAST_WORDS = new Set(
   (
@@ -85,57 +103,6 @@ export type MarketContext =
   | { status: 'unavailable' };
 
 const UNAVAILABLE: MarketContext = { status: 'unavailable' };
-
-/**
- * Splits the text after a marker into the topic and any sentence that follows it. "U.S. engineers"
- * reads on, but only into small letters with no name after them: "in the U.S. Call Dana" is a new
- * sentence. So is "U.S. Software Engineer", which can't be told from one.
- */
-function readTopic(text: string): { topic: string; after: string } {
-  let end = text.length;
-  let after = '';
-  for (const stop of text.matchAll(SENTENCE_END)) {
-    const next = stop.index + stop[0].length;
-    if (ABBREVIATION.test(text.slice(0, stop.index)) && /^[a-z](?!.*\b[A-Z][a-z])/.test(text.slice(next))) continue;
-    end = stop.index;
-    after = text.slice(next);
-    break;
-  }
-  const topic = text.slice(0, end).replace(/^[\s*_`"'“([]+|[\s.!?"'”’)\]*_`]+$/g, '');
-  return { topic: NO_TOPIC.test(topic) ? '' : topic, after };
-}
-
-/**
- * Takes the topic out of an answer, wherever it is. Only one that ends the answer starts a search: if
- * anything follows it, that text stays in the answer and nothing is searched.
- */
-export function splitMarketTopic(raw: string): { answer: string; topic: string | null } {
-  const text = raw
-    .replace(/\r\n/g, '\n')
-    .trim()
-    // A last line of only the marker and plain words has just lost its colon.
-    .replace(/(^|\n)([ \t*_`]*MARKET_TOPIC[*_`]*)[ \t]+(?=[A-Za-z][A-Za-z /-]*$)/, '$1$2: ');
-  let last = '';
-  const answer = text
-    .replace(TOPIC_MARKER, (match: string, lineStart: string | undefined, rest: string | undefined, offset: number) => {
-      if (QUOTED.test(rest ?? '')) return match;
-      const { topic, after } = readTopic(rest ?? '');
-      if (!after && offset + match.length === text.length) last = topic;
-      const before = after && lineStart === undefined ? ' ' : '';
-      return before + after + (match.endsWith('\n') && (after || lineStart === undefined) ? '\n' : '');
-    })
-    .trim();
-  if (last) return { answer, topic: last };
-
-  // Straight after other text, the marker counts only if a plain topic ends the whole answer.
-  const at = answer.search(/[ \t][*_`"“([]*MARKET_TOPIC[*_`]*:[^\n]*$/);
-  if (at > 0) {
-    const rest = answer.slice(answer.indexOf(':', answer.indexOf('MARKET_TOPIC', at)) + 1);
-    const { topic, after } = readTopic(rest);
-    if (!after && !QUOTED.test(rest) && safeMarketTopic(topic, [])) return { answer: answer.slice(0, at).trim(), topic };
-  }
-  return { answer, topic: null };
-}
 
 /** Letters that don't split into a plain letter and an accent. */
 const PLAIN_LETTERS: Record<string, string> = {
@@ -181,16 +148,20 @@ function namesCompany(topicWords: string[], company: string): boolean {
 
 /**
  * The topic leaves the app as a web search, and an AI that has read the pipeline wrote it. So it must
- * be a few plain words (no digits, addresses or links) and name no company in the pipeline.
+ * be a few everyday job words (no digits, addresses or links, and almost no names or places), and not
+ * spell out a company in the pipeline, which can be made of such words.
  */
 export function safeMarketTopic(topic: string, companies: string[]): string | null {
   const plain = topic
+    // "U.S." would split into two letters that aren't words.
+    .replace(/\bU\.S\.?/gi, 'US')
     .replace(/(?<=\w)-(?=\w)|[/&,.?!()'’"“”]/g, ' ')
     .replace(/ +/g, ' ')
     .trim();
   if (plain.length > MAX_TOPIC_CHARS || !/^[a-z]+(?: [a-z]+)*$/i.test(plain)) return null;
   const words = wordsOf(plain);
   if (words.length < MIN_TOPIC_WORDS || words.length > MAX_TOPIC_WORDS) return null;
+  if (!words.every((word) => JOB_WORDS.has(word))) return null;
   return companies.some((company) => namesCompany(words, company)) ? null : plain;
 }
 
