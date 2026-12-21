@@ -243,15 +243,12 @@ describe('which brief, and what is sent', () => {
     expect(system).not.toMatch(/MARKET_TOPIC/);
   });
 
-  it('asks Gemini for a JSON reply with an answer and a search topic, both required', async () => {
+  it('asks Gemini for JSON, with no response schema (one made Vertex calls hang for another service)', async () => {
     await ask();
     const config = JSON.parse(vertex.mock.calls[0][1].body as string).generationConfig;
     expect(config.responseMimeType).toBe('application/json');
-    expect(config.responseSchema).toEqual({
-      type: 'OBJECT',
-      properties: { answer: { type: 'STRING' }, marketTopic: { type: 'STRING' } },
-      required: ['answer', 'marketTopic'],
-    });
+    expect(config).not.toHaveProperty('responseSchema');
+    expect(config).not.toHaveProperty('responseJsonSchema');
   });
 
   it.each([
