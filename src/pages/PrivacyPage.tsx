@@ -106,8 +106,9 @@ export default function PrivacyPage() {
             hiring&rdquo;. Your question and pipeline are not sent to that search, but the AI
             writes the topic after reading them. The app runs the search only if every word of the
             topic is on its list of everyday job words, such as &ldquo;senior&rdquo; or
-            &ldquo;nurse&rdquo;, and the topic doesn&apos;t spell out a company in your pipeline.
-            Numbers, links and email addresses are never sent.
+            &ldquo;nurse&rdquo;, and the app checks the topic for companies in your pipeline.
+            Numbers, links and email addresses are never sent. A name that is also an everyday job
+            word, such as &ldquo;Ruby&rdquo;, could still get through.
           </p>
           <p>
             Google says it doesn&apos;t use this data to train its AI models without our permission.

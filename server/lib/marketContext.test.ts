@@ -21,6 +21,28 @@ describe('safeMarketTopic', () => {
   });
 
   it.each([
+    ['Pilot', 'pilot jobs'],
+    ['Chef', 'chef jobs'],
+    ['Swift Inc', 'swift developer jobs'],
+    ['Ruby Labs', 'ruby developer jobs'],
+    ['Nurse Co', 'nurse jobs'],
+    ['Hotel Group', 'hotel jobs'],
+  ])('still refuses a company named %p, though its name is a job word: %p', (company, topic) => {
+    expect(safeMarketTopic(topic, [company])).toBeNull();
+    expect(safeMarketTopic(topic, [])).toBe(topic); // control: allowed when it isn't in the pipeline
+  });
+
+  it.each([
+    'cybersecurity analyst hiring',
+    'generative AI engineer demand',
+    'LLM engineer jobs',
+    'remote vs hybrid hiring',
+    'kubernetes engineer salary',
+    'video game developer jobs',
+    'account executive hiring',
+    'tech hiring freeze',
+    'help desk technician jobs',
+    'nurse shortage',
     'senior software engineer hiring',
     'registered nurse demand',
     'entry level data analyst jobs',
