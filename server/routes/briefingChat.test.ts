@@ -246,10 +246,9 @@ describe('which brief, and what is sent', () => {
     const config = JSON.parse(vertex.mock.calls[0][1].body as string).generationConfig;
     expect(config.responseMimeType).toBe('application/json');
     expect(config.responseSchema).toEqual({
-      type: 'object',
-      properties: { answer: { type: 'string' }, marketTopic: { type: 'string' } },
+      type: 'OBJECT',
+      properties: { answer: { type: 'STRING' }, marketTopic: { type: 'STRING' } },
       required: ['answer', 'marketTopic'],
-      propertyOrdering: ['answer', 'marketTopic'],
     });
   });
 
