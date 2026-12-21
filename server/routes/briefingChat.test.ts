@@ -652,7 +652,7 @@ describe('market context', () => {
     expect(logged()).toContain('[briefing-chat] Market search: unusable, finish=STOP, searches=0, sources=0');
     answers('platform engineer 2026');
     await ask(MARKET_QUESTION);
-    expect(logged()).toContain('[briefing-chat] Market search: not run, topic_refused, shape');
+    expect(logged()).toContain('[briefing-chat] Market search: not run, topic_refused, has_digit');
     answers('platform engineer zorbish hiring');
     await ask(MARKET_QUESTION);
     expect(logged()).toContain('[briefing-chat] Market search: not run, topic_refused, off_list, 1 of 4 words');

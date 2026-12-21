@@ -78,7 +78,7 @@ const JOB_WORDS = new Set([
     'applicants employers response timeline year this state front end back from home return per range ' +
     'ranges change impact tester vp sr jr ghosting sre offer offers callback callbacks opening holiday ' +
     'holidays seasonal slowing down leadership leader leaders solution insurtech healthtech edtech ' +
-    'proptech regtech saas times directors architects quarter quarterly week weekly month monthly'
+    'proptech regtech saas times directors architects quarter quarterly'
   ).split(' '),
 ]);
 /** Last words of a company's name that people often leave out. */
@@ -158,19 +158,33 @@ export function safeMarketTopic(topic: string, companies: string[]): string | nu
 }
 
 /**
- * The topic, or which rule refused it, for the log: shape (characters or word count), off_list (with
- * how many words aren't everyday job words, never which) or company. Never the topic itself.
+ * Why checkMarketTopic refused a topic, for the log. Fixed words and counts only, never the topic:
+ * the type keeps it that way.
  */
-export function checkMarketTopic(topic: string, companies: string[]): { topic: string } | { refused: string } {
+export type TopicRefusal =
+  | 'too_long'
+  | 'has_digit'
+  | 'other_characters'
+  | 'word_count'
+  | `off_list, ${number} of ${number} words`
+  | 'company';
+
+/**
+ * The topic, or which rule refused it: off_list gives how many words aren't everyday job words,
+ * never which; company means a pipeline company, never which.
+ */
+export function checkMarketTopic(topic: string, companies: string[]): { topic: string } | { refused: TopicRefusal } {
   const plain = topic
     // "U.S." would split into two letters that aren't words.
     .replace(/\bU\.S\.?/gi, 'US')
     .replace(/(?<=\w)-(?=\w)|[/&,.?!()'’"“”]/g, ' ')
     .replace(/ +/g, ' ')
     .trim();
-  if (plain.length > MAX_TOPIC_CHARS || !/^[a-z]+(?: [a-z]+)*$/i.test(plain)) return { refused: 'shape' };
+  if (plain.length > MAX_TOPIC_CHARS) return { refused: 'too_long' };
+  if (/\d/.test(plain)) return { refused: 'has_digit' };
+  if (!/^[a-z]+(?: [a-z]+)*$/i.test(plain)) return { refused: 'other_characters' };
   const words = wordsOf(plain);
-  if (words.length < MIN_TOPIC_WORDS || words.length > MAX_TOPIC_WORDS) return { refused: 'shape' };
+  if (words.length < MIN_TOPIC_WORDS || words.length > MAX_TOPIC_WORDS) return { refused: 'word_count' };
   const offList = words.filter((word) => !JOB_WORDS.has(word)).length;
   if (offList) return { refused: `off_list, ${offList} of ${words.length} words` };
   return companies.some((company) => namesCompany(words, company)) ? { refused: 'company' } : { topic: plain };
