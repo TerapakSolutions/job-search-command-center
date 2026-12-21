@@ -29,6 +29,7 @@ describe('safeMarketTopic', () => {
     ['Hotel Group', 'hotel jobs'],
     ['Swift Harbor Freight', 'swift developer jobs'], // its telling word is a job word, not its whole name
     ['Swïft Co', 'swift developer jobs'], // accents are folded
+    ['Swïft Harbor Freight', 'swift developer jobs'], // the accent is stripped, not just split off
     ['R', 'R developer hiring'], // one letter: only the whole-name rule catches it
   ])('still refuses a company named %p, though its name is a job word: %p', (company, topic) => {
     expect(safeMarketTopic(topic, [company])).toBeNull();
@@ -54,6 +55,9 @@ describe('safeMarketTopic', () => {
     'state of tech hiring',
     'VP engineering hiring',
     'Sr Java developer hiring',
+    'Jr Python developer jobs',
+    'SRE hiring',
+    'holiday hiring slowdown',
     'senior software engineer hiring',
     'registered nurse demand',
     'entry level data analyst jobs',

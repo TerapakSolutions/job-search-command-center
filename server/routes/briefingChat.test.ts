@@ -4,6 +4,7 @@ import { createApp } from '../app.js';
 import { communications, dailyBriefings, interviews } from '../db/schema.js';
 import { chatSpendKey, chatTurnsKey, getAiSpendLedger, marketSpendKey, marketTurnsKey, pacificDay, registerAiSpendLedger } from '../lib/aiSpend.js';
 import { CHAT_SLOT_WAIT_MS, generateLlmCompletion } from '../lib/llmClient.js';
+import { parseChatReply } from '../lib/briefingChat.js';
 import { createSessionToken } from '../lib/session.js';
 import { createTestDb, seedApplication, seedInboundEmail, seedTestUser } from '../lib/testDb.js';
 
@@ -234,7 +235,7 @@ describe('which brief, and what is sent', () => {
     expect(system).toMatch(/make no claims about the job market, not even as a likely reason/i);
     expect(system).toMatch(/when the question is about the job market, don't say market data is missing/i);
     expect(system).not.toMatch(/you have no job market data/i); // the market section may follow
-    expect(system).toMatch(/Reply with a JSON object with two fields, "answer" and then "marketTopic"/);
+    expect(system).toMatch(/Reply with a JSON object with two text fields, "answer" and then "marketTopic"/);
     expect(system).toMatch(/When the question is about the job market, and only then, also put a search topic/);
     expect(system).toMatch(/"US", not "U\.S\."/);
     expect(system).toMatch(/never put a company.*in the topic/i);
@@ -264,7 +265,7 @@ describe('which brief, and what is sent', () => {
     expect(turns()).toBe(1);
   });
 
-  it.each(['none', 'None.', 'N/A', 'n/a', 'NA', 'null', 'not applicable', 'No topic', 'None needed', 'N/A - not a market question', 'not a market question', '-', '—', '.', '(none)', 'empty', 'N.A.', 'nothing'])(
+  it.each(['none', 'None.', 'N/A', 'n/a', 'NA', 'null', 'not applicable', 'No topic', 'None needed', 'N/A - not a market question', 'not a market question', '-', '—', '.', '(none)', 'empty', 'N.A.', 'nothing', 'nil'])(
     'treats a topic of %p as no topic: no search and no market section',
     async (marketTopic) => {
       vertex.mockResolvedValue(vertexOk(chatReply('Quillmark, Monday.', marketTopic)));
@@ -273,9 +274,25 @@ describe('which brief, and what is sent', () => {
     },
   );
 
-  it('reads a reply wrapped in a code fence', async () => {
-    vertex.mockResolvedValue(vertexOk('```json\n' + chatReply('Quillmark, Monday.') + '\n```'));
+  it.each(['```json\n{}\n```', '```JSON {}```', '```\n{}\n```'])('reads a reply wrapped in a code fence: %p', async (fence) => {
+    vertex.mockResolvedValue(vertexOk(fence.replace('{}', chatReply('Quillmark, Monday.'))));
     expect(await (await ask()).json()).toEqual({ answer: 'Quillmark, Monday.' });
+  });
+
+  it('reads a fence followed by a long run of spaces quickly', () => {
+    // The regex this replaced took about 2.5 s on this in plain Node, as prod runs, and blocked the
+    // whole server. Under Jest the same regex ran fast, so this test can't catch it coming back.
+    const started = performance.now();
+    expect(parseChatReply('```' + ' '.repeat(2_500) + 'x')).toEqual({ refused: 'not_json' });
+    expect(performance.now() - started).toBeLessThan(300);
+  });
+
+  it('logs why a reply was refused, and its length, but never its text', async () => {
+    vertex.mockResolvedValue(vertexOk(JSON.stringify({ answer: { text: 'Quillmark, Monday.' }, marketTopic: '' })));
+    await ask();
+    const lines = (console.warn as jest.Mock).mock.calls.map((call) => String(call[0]));
+    expect(lines).toContain('[briefing-chat] Reply not in the expected format: answer_not_text, length=57');
+    expect(lines.join(' ')).not.toMatch(/Quillmark/);
   });
 
   it('shows the answer as written, with no field names, quotes or topic in it', async () => {
