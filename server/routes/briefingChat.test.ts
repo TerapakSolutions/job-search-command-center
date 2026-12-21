@@ -280,8 +280,9 @@ describe('which brief, and what is sent', () => {
   });
 
   it('reads a fence followed by a long run of spaces quickly', () => {
-    // The regex this replaced took about 2.5 s on this in plain Node, as prod runs, and blocked the
-    // whole server. Under Jest the same regex ran fast, so this test can't catch it coming back.
+    // The regex this replaced took about 2.5 s on this and blocked the whole server. Real timers:
+    // with the fake ones from beforeEach, performance.now() stands still and the limit never fails.
+    jest.useRealTimers();
     const started = performance.now();
     expect(parseChatReply('```' + ' '.repeat(2_500) + 'x')).toEqual({ refused: 'not_json' });
     expect(performance.now() - started).toBeLessThan(300);
