@@ -17,6 +17,8 @@ describe('checkMarketTopic', () => {
     // The new words must stay out of the company check's ordinary words.
     ['engineering leadership hiring', ['Leadership Lantern'], { refused: 'company' }],
     ['saas sales hiring', ['Saas Harbor'], { refused: 'company' }],
+    // An unusual company name is reported as company, not as a missing word.
+    ['quillmark engineer hiring', ['Quillmark'], { refused: 'company' }],
   ])('%p with companies %p gives %p, and the reason never holds the topic', (topic, companies, expected) => {
     const checked = checkMarketTopic(topic, companies);
     expect(checked).toEqual(expected);

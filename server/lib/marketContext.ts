@@ -185,9 +185,11 @@ export function checkMarketTopic(topic: string, companies: string[]): { topic: s
   if (!/^[a-z]+(?: [a-z]+)*$/i.test(plain)) return { refused: 'other_characters' };
   const words = wordsOf(plain);
   if (words.length < MIN_TOPIC_WORDS || words.length > MAX_TOPIC_WORDS) return { refused: 'word_count' };
+  // Company first, so a topic naming an unusual pipeline company logs as company, not as a word
+  // the list is missing. Either way nothing is sent.
+  if (companies.some((company) => namesCompany(words, company))) return { refused: 'company' };
   const offList = words.filter((word) => !JOB_WORDS.has(word)).length;
-  if (offList) return { refused: `off_list, ${offList} of ${words.length} words` };
-  return companies.some((company) => namesCompany(words, company)) ? { refused: 'company' } : { topic: plain };
+  return offList ? { refused: `off_list, ${offList} of ${words.length} words` } : { topic: plain };
 }
 
 function webUrl(value: unknown): URL | null {
