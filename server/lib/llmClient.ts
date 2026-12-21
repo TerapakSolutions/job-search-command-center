@@ -79,6 +79,9 @@ export class LlmQuotaError extends Error {
 /** The call was never sent, or Vertex answered with an error status. Either way it was not billed. */
 export class LlmNotBilledError extends Error {}
 
+/** A chat question or market search waited too long for a free slot. Expected while the queue is busy. */
+export class LlmSlotWaitError extends LlmNotBilledError {}
+
 // One warning per incident: set on the first 429, cleared by the next success.
 let quotaIncidentOpen = false;
 
@@ -113,24 +116,46 @@ function maxOutputTokens(purpose: LlmPurpose): number {
 }
 
 /**
- * At most this many Gemini calls in flight; the rest wait in FIFO order, none
- * dropped. Each in-flight call holds a worst-case reservation against the
- * daily cap, so an unbounded burst (inbound email is processed one
- * setImmediate per email) would fill the cap with reservations and refuse
- * calls on a cheap day. It also keeps bursts under Vertex's rate limit.
+ * At most this many Gemini calls in flight; the rest wait in FIFO order, and
+ * only chat and its market search ever give up. Each in-flight call holds a
+ * worst-case reservation against the daily cap, so an unbounded burst (inbound
+ * email is processed one setImmediate per email) would fill the cap with
+ * reservations and refuse calls on a cheap day. It also keeps bursts under
+ * Vertex's rate limit.
  */
 const GEMINI_MAX_IN_FLIGHT = 4;
 const GEMINI_TIMEOUT_MS = 30_000;
+/** Someone is watching a chat question, so it waits only this long for a slot. Email and the brief have no limit. */
+export const CHAT_SLOT_WAIT_MS = 10_000;
 let geminiInFlight = 0;
 const geminiWaiting: Array<() => void> = [];
 
-async function acquireGeminiSlot(): Promise<void> {
+/** Throws LlmSlotWaitError if the wait runs out. Nothing has been reserved or sent by then. */
+async function acquireGeminiSlot({ purpose, signal }: GeminiCallOptions): Promise<void> {
   if (geminiInFlight < GEMINI_MAX_IN_FLIGHT) {
     geminiInFlight++;
     return;
   }
-  // The releasing call hands its slot straight to the next waiter.
-  await new Promise<void>((resolve) => geminiWaiting.push(resolve));
+  const giveUp = signal ?? (purpose === 'chat' ? AbortSignal.timeout(CHAT_SLOT_WAIT_MS) : undefined);
+  await new Promise<void>((resolve, reject) => {
+    const onGiveUp = () => {
+      // Leave the queue, or a freed slot would go to a call nobody is waiting for.
+      const at = geminiWaiting.indexOf(takeSlot);
+      if (at !== -1) geminiWaiting.splice(at, 1);
+      reject(new LlmSlotWaitError('gave up waiting for a free Gemini slot'));
+    };
+    // The releasing call hands its slot straight to the next waiter.
+    const takeSlot = () => {
+      giveUp?.removeEventListener('abort', onGiveUp);
+      resolve();
+    };
+    if (giveUp?.aborted) {
+      onGiveUp();
+      return;
+    }
+    giveUp?.addEventListener('abort', onGiveUp, { once: true });
+    geminiWaiting.push(takeSlot);
+  });
 }
 
 function releaseGeminiSlot(): void {
@@ -144,7 +169,10 @@ function releaseGeminiSlot(): void {
 
 type GeminiCallOptions = LlmCompletionOptions & {
   googleSearch?: boolean;
-  /** Replaces the usual time limit. Once it has fired, a call that isn't sent yet never is. */
+  /**
+   * Replaces the usual time limit, and is also the deadline for waiting in the queue. Once it has
+   * fired, a call that isn't sent yet never is.
+   */
   signal?: AbortSignal;
 };
 
@@ -157,7 +185,7 @@ async function generateGeminiResponse(
     return null;
   }
 
-  await acquireGeminiSlot();
+  await acquireGeminiSlot(options);
   try {
     return await reserveAndCallGemini(options, config, ledger);
   } finally {

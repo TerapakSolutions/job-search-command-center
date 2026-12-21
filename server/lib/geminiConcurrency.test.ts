@@ -1,9 +1,15 @@
 /** @jest-environment node */
 import { GoogleAuth } from 'google-auth-library';
-import { estimateCallCostMicros, getAiSpendLedger, pacificDay, registerAiSpendLedger } from './aiSpend.js';
+import { chatSpendKey, estimateCallCostMicros, getAiSpendLedger, pacificDay, registerAiSpendLedger } from './aiSpend.js';
 import { GEMINI_MAX_OUTPUT_TOKENS } from './geminiVertex.js';
 import { generateDailyBriefingForUser } from './briefingGenerator.js';
-import { generateLlmCompletion, LlmQuotaError } from './llmClient.js';
+import {
+  CHAT_SLOT_WAIT_MS,
+  generateLlmCompletion,
+  generateMarketSearch,
+  LlmNotBilledError,
+  LlmQuotaError,
+} from './llmClient.js';
 import { createTestDb, seedTestUser } from './testDb.js';
 
 jest.mock('google-auth-library', () => ({
@@ -237,5 +243,138 @@ describe('the daily cap says it is the daily cap', () => {
     const briefing = await generateDailyBriefingForUser(db, userId, new Date(), { force: true });
     expect(briefing?.data.summarySource).toBe('paused');
     expect(briefing?.data.pausedReason).toBeUndefined();
+  });
+});
+
+describe('a chat question waiting for a slot', () => {
+  /** Every call a test starts, so cleanup can finish them all even after a failed assertion. */
+  let pending: Array<Promise<unknown>>;
+  const track = <T>(call: Promise<T>): Promise<T> => {
+    pending.push(call.catch(() => {}));
+    return call;
+  };
+  const ask = (purpose: 'chat' | 'extract' | 'brief', userPrompt: string) =>
+    track(generateLlmCompletion({ purpose, systemPrompt: 's', userPrompt }));
+  const search = (signal: AbortSignal) =>
+    track(generateMarketSearch({ systemPrompt: 's', userPrompt: 'topic', signal }));
+  const settle = () => new Promise((r) => setTimeout(r, 5));
+  const sent = () =>
+    (global.fetch as jest.Mock).mock.calls.map(
+      (c) => JSON.parse((c[1] as { body: string }).body).contents[0].parts[0].text as string,
+    );
+
+  /** Calls waiting on Vertex, oldest first; call one to answer it. */
+  let answer: Array<() => void>;
+  /** Ends the chat wait limit, in place of 10 real seconds. */
+  let waitedTooLong: AbortController;
+  let busy: Array<Promise<unknown>>;
+
+  beforeEach(async () => {
+    pending = [];
+    answer = [];
+    waitedTooLong = new AbortController();
+    const real = AbortSignal.timeout.bind(AbortSignal);
+    jest.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => (ms === CHAT_SLOT_WAIT_MS ? waitedTooLong.signal : real(ms)));
+    global.fetch = jest.fn().mockImplementation(async () => {
+      await new Promise<void>((resolve) => answer.push(resolve));
+      return ok();
+    }) as unknown as typeof fetch;
+    busy = [1, 2, 3, 4].map((n) => ask('extract', `busy-${n}`));
+    await settle();
+    expect(sent()).toHaveLength(4); // control: every slot is taken
+  });
+
+  /** Answers every call until all have finished. Fails, rather than hangs, if a slot was lost. */
+  const drain = async () => {
+    let done = false;
+    void Promise.all(pending).then(() => (done = true));
+    for (let round = 0; round < 200 && !done; round++) {
+      answer.splice(0).forEach((finish) => finish());
+      await settle();
+    }
+    if (!done) throw new Error('calls still waiting after every answer: a slot was lost');
+  };
+  afterEach(drain);
+
+  const finishAll = async (waiting: Array<Promise<unknown>>) => {
+    await drain();
+    return Promise.all([...busy, ...waiting]);
+  };
+
+  it('gives up at the limit, before it reserves or sends anything', async () => {
+    const reservedBefore = spent();
+    const chat = ask('chat', 'question').catch((err) => err);
+    waitedTooLong.abort();
+    // It settles while all 4 slots are still taken.
+    expect(await chat).toBeInstanceOf(LlmNotBilledError);
+    expect(spent()).toBe(reservedBefore);
+    expect(getAiSpendLedger()!.spentMicros(chatSpendKey(pacificDay(new Date())))).toBe(0);
+
+    await finishAll([]);
+    expect(sent()).not.toContain('question');
+  });
+
+  it('leaves the queue, so the next request gets the one slot that frees up', async () => {
+    const first = ask('extract', 'email-1');
+    const chat = ask('chat', 'question').catch((err) => err);
+    const second = ask('extract', 'email-2');
+    waitedTooLong.abort();
+    await chat;
+
+    answer.shift()!();
+    await settle();
+    answer.shift()!();
+    await settle();
+    expect(sent().slice(4)).toEqual(['email-1', 'email-2']);
+    await finishAll([first, second]);
+  });
+
+  it('does not lose a slot: 4 calls still run at once afterwards', async () => {
+    const chats = [1, 2, 3].map((n) => ask('chat', `question-${n}`).catch((err) => err));
+    waitedTooLong.abort();
+    await Promise.all(chats);
+    await finishAll([]);
+
+    const before = sent().length;
+    busy = [1, 2, 3, 4, 5].map((n) => ask('extract', `later-${n}`));
+    await settle();
+    expect(sent()).toHaveLength(before + 4);
+    await finishAll([]);
+  });
+
+  it('is sent, and answered, if a slot frees up before the limit', async () => {
+    const chat = ask('chat', 'question');
+    answer.shift()!();
+    await settle();
+    expect(sent()).toContain('question');
+    waitedTooLong.abort(); // too late to matter
+    const results = await finishAll([chat]);
+    expect(results[4]).toBe('hello');
+  });
+
+  it('email sorting and the brief have no limit: they wait as long as it takes', async () => {
+    const waiting = [ask('extract', 'email'), ask('brief', 'brief')];
+    waitedTooLong.abort();
+    await settle();
+    expect(AbortSignal.timeout).not.toHaveBeenCalledWith(CHAT_SLOT_WAIT_MS);
+    expect((await finishAll(waiting)).slice(4)).toEqual(['hello', 'hello']);
+  });
+
+  it("a market search leaves the queue at its caller's deadline", async () => {
+    const deadline = new AbortController();
+    const searching = search(deadline.signal).catch((err) => err);
+    const email = ask('extract', 'email');
+    deadline.abort();
+    expect(await searching).toBeInstanceOf(LlmNotBilledError);
+
+    answer.shift()!();
+    await settle();
+    expect(sent().slice(4)).toEqual(['email']);
+    await finishAll([email]);
+  });
+
+  it('a market search whose deadline has already passed does not join the queue', async () => {
+    await expect(search(AbortSignal.abort())).rejects.toBeInstanceOf(LlmNotBilledError);
+    await finishAll([]);
   });
 });

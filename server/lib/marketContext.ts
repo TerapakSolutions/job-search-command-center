@@ -1,6 +1,6 @@
 import { getAiSpendLedger, marketTurnsKey, pacificDay } from './aiSpend.js';
 import type { GeminiResponse } from './geminiVertex.js';
-import { generateMarketSearch, LlmNotBilledError, LlmQuotaError } from './llmClient.js';
+import { generateMarketSearch, LlmNotBilledError, LlmQuotaError, LlmSlotWaitError } from './llmClient.js';
 
 /**
  * Market context for chat on the daily brief (#168). Chat ends its answer with a general topic when
@@ -290,7 +290,7 @@ export async function getMarketContext(input: {
   const left = Math.min(MAX_SEARCH_MS, input.startedAt.getTime() + TOTAL_MS - Date.now());
   if (left < MIN_SEARCH_MS) return notRun('no_time');
 
-  // The search can also wait for a free slot or a Google token, which the signal can't interrupt. So
+  // The search can also wait for a Google token, which the signal can't interrupt. So
   // stop waiting for it here; it does its own bookkeeping when it ends.
   const signal = AbortSignal.timeout(left);
   const outOfTime = new Promise<MarketContext>((resolve) => {
@@ -343,6 +343,7 @@ async function searchMarket(
     if (err instanceof LlmQuotaError) {
       return notRun(err.limit === 'provider' ? err.reason : err.limit);
     }
+    if (err instanceof LlmSlotWaitError) return notRun('no_free_slot');
     console.error('[briefing-chat] Market search failed', err);
     return UNAVAILABLE;
   }
