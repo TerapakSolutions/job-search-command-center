@@ -104,9 +104,10 @@ export default function PrivacyPage() {
             If you ask chat about the job market, the app may also run a <strong>Google Search</strong>{' '}
             on a short general topic that the AI writes, such as &ldquo;platform engineer
             hiring&rdquo;. Your question and pipeline are not sent to that search, but the AI
-            writes the topic after reading them. It is told to leave out names and personal details,
-            and the app checks for companies in your pipeline, but a detail could occasionally slip
-            through.
+            writes the topic after reading them. The app runs the search only if every word of the
+            topic is on its list of everyday job words, such as &ldquo;senior&rdquo; or
+            &ldquo;nurse&rdquo;, and the topic doesn&apos;t spell out a company in your pipeline.
+            Numbers, links and email addresses are never sent.
           </p>
           <p>
             Google says it doesn&apos;t use this data to train its AI models without our permission.

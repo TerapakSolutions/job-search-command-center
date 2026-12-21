@@ -46,7 +46,10 @@ describe('privacy page: AI processing', () => {
     expect(ai).toMatch(/Google Search/);
     expect(ai).toMatch(/short general topic that the AI writes/);
     expect(ai).toMatch(/question and pipeline are not sent to that search/);
-    expect(ai).toMatch(/could occasionally slip through/);
+    expect(ai).toMatch(/only if every word of the topic is on its list of everyday job words/);
+    expect(ai).toMatch(/doesn't spell out a company in your pipeline/);
+    expect(ai).toMatch(/Numbers, links and email addresses are never sent/);
+    expect(ai).not.toMatch(/slip through/);
   });
 
   it('says what Google may do with the data', () => {

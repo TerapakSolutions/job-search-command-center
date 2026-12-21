@@ -46,6 +46,8 @@ export interface LlmCompletionOptions {
   systemPrompt: string;
   userPrompt: string;
   responseFormat?: 'text' | 'json_object';
+  /** Gemini only: the shape a json_object reply must have. */
+  responseSchema?: Record<string, unknown>;
 }
 
 // Copy-pasting a key through Notes/Slack can wrap it in smart quotes
@@ -309,6 +311,7 @@ async function callGemini(
         systemPrompt: options.systemPrompt,
         userPrompt: options.userPrompt,
         json: options.responseFormat === 'json_object',
+        responseSchema: options.responseSchema,
         maxOutputTokens: maxOutputTokens(options.purpose),
         googleSearch: options.googleSearch,
       }),

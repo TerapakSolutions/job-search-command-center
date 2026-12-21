@@ -1,120 +1,38 @@
 /** @jest-environment node */
 import type { GeminiResponse } from './geminiVertex.js';
-import { readMarketContext, safeMarketTopic, splitMarketTopic } from './marketContext.js';
+import { readMarketContext, safeMarketTopic } from './marketContext.js';
 
 // Invented companies, sources and findings throughout.
 
-describe('splitMarketTopic', () => {
-  it('takes the topic off the end of the answer', () => {
-    expect(splitMarketTopic('Four screens are stalled.\n\nMARKET_TOPIC: platform engineer hiring')).toEqual({
-      answer: 'Four screens are stalled.',
-      topic: 'platform engineer hiring',
-    });
-  });
-
-  it('leaves an answer with no topic as it is', () => {
-    expect(splitMarketTopic('Quillmark, Monday.\nPrepare today.')).toEqual({
-      answer: 'Quillmark, Monday.\nPrepare today.',
-      topic: null,
-    });
-  });
-
-  it.each([
-    ['bold', 'Answer.\n**MARKET_TOPIC:** platform engineer hiring'],
-    ['lower case', 'Answer.\nmarket_topic: platform engineer hiring'],
-    ['same-line', 'Answer. MARKET_TOPIC: platform engineer hiring'],
-    ['bold same-line', 'Answer. **MARKET_TOPIC:** platform engineer hiring'],
-    ['lower-case same-line', 'Answer. market_topic: platform engineer hiring'],
-    ['spaced same-line', 'Answer. Market Topic: platform engineer hiring.'],
-    ['list', 'Answer.\n- MARKET_TOPIC: platform engineer hiring'],
-    ['numbered', 'Answer.\n1. MARKET_TOPIC: platform engineer hiring'],
-    ['code', 'Answer.\n`MARKET_TOPIC: platform engineer hiring`'],
-    ['no-colon', 'Answer.\nMARKET_TOPIC platform engineer hiring'],
-    ['bold no-colon', 'Answer.\n**MARKET_TOPIC** platform engineer hiring'],
-    ['quoted', 'Answer. (MARKET_TOPIC: platform engineer hiring)'],
-    ['Windows line ends', 'Answer.\r\nMARKET_TOPIC: platform engineer hiring\r\n'],
-  ])('reads a %s marker, and never shows it', (_name, raw) => {
-    expect(splitMarketTopic(raw)).toEqual({ answer: 'Answer.', topic: 'platform engineer hiring' });
-  });
-
-  it.each(['MARKET_TOPIC:', 'MARKET_TOPIC: none', 'MARKET_TOPIC: N/A', 'MARKET_TOPIC', 'MARKET_TOPIC: not applicable', 'MARKET_TOPIC: None needed', 'MARKET_TOPIC: N/A - not a market question'])(
-    'treats %p as no topic, and still removes it',
-    (line) => {
-      expect(splitMarketTopic(`Answer.\n${line}`)).toEqual({ answer: 'Answer.', topic: null });
-    },
-  );
-
-  it.each([
-    'I cannot add a MARKET_TOPIC line because this is about your pipeline. Your next interview is Monday.',
-    'Your next interview is Monday (no MARKET_TOPIC needed).',
-    'This needs no MARKET_TOPIC line',
-    'MARKET_TOPIC lines are not needed here.',
-    'I left out "MARKET_TOPIC: platform engineer hiring" here. Your interview is Monday.',
-    'Market topic is not something the data covers.',
-    'Your next interview is Monday. "MARKET_TOPIC: platform engineer hiring" was left out.',
-    'I did not write MARKET_TOPIC: here',
-    'You have 4 roles MARKET_TOPIC: engineer hiring. Your interview is Monday.',
-  ])('keeps a sentence that only mentions the marker, and searches nothing: %p', (raw) => {
-    expect(splitMarketTopic(raw)).toEqual({ answer: raw, topic: null });
-  });
-
-  it.each(['engineer hiring', 'platform engineer pay', 'engineers in AI'])(
-    'keeps a sentence that follows the topic %p on the same line, and searches nothing',
-    (topic) => {
-      expect(splitMarketTopic(`Answer. MARKET_TOPIC: ${topic}. Your interview is Monday.`)).toEqual({
-        answer: 'Answer. Your interview is Monday.',
-        topic: null,
-      });
-    },
-  );
-
-  it.each([
-    ['Answer.\nMARKET_TOPIC: hiring in U.S. Email Dana Whitlow today.', 'Answer.\nEmail Dana Whitlow today.'],
-    ['Answer.\nMARKET_TOPIC: jobs using R. Call them back.', 'Answer.\nCall them back.'],
-    ['Answer. MARKET_TOPIC: demand for R. Your interview is Monday.', 'Answer. Your interview is Monday.'],
-    ['Answer.\nMARKET_TOPIC: hiring in the U.S. Call Dana Monday', 'Answer.\nCall Dana Monday'],
-    ['Answer.\nMARKET_TOPIC: engineer hiring. call them back.', 'Answer.\ncall them back.'],
-    ['Answer.\nMARKET_TOPIC: remote work vs. Dana Whitlow', 'Answer.\nDana Whitlow'],
-    ['Answer.\nMARKET_TOPIC: hiring in the U.S. call Dana Monday', 'Answer.\ncall Dana Monday'],
-    // Can't be told from a new sentence, so it isn't searched either.
-    ['Answer.\nMARKET_TOPIC: U.S. Software Engineer Hiring', 'Answer.\nSoftware Engineer Hiring'],
-  ])('never takes a sentence after an abbreviation into the topic: %p', (raw, answer) => {
-    expect(splitMarketTopic(raw)).toEqual({ answer, topic: null });
-  });
-
-  it.each([
-    '- 4 roles got a reply',
-    'You have 4 roles (at least 10%)',
-    'You have 4 roles:',
-    'My suggestion: apply more…',
-  ])('takes a marker that ends the answer, even straight after %p', (text) => {
-    expect(splitMarketTopic(`${text} MARKET_TOPIC: platform engineer hiring.`)).toEqual({
-      answer: text,
-      topic: 'platform engineer hiring',
-    });
-  });
-
-  it('keeps the line break after a topic on the same line as a sentence', () => {
-    expect(splitMarketTopic('One. MARKET_TOPIC: engineer hiring\nTwo.')).toEqual({ answer: 'One.\nTwo.', topic: null });
-  });
-
-  it.each(['Node.js developer demand', 'software hiring in the U.S', 'remote vs. hybrid hiring', 'Jr. engineer hiring', 'U.S. engineer hiring in AI', 'U.S. software engineer hiring', 'Sr. platform engineer hiring'])(
-    'keeps a dot inside the topic: %p',
-    (topic) => {
-      expect(splitMarketTopic(`Answer.\nMARKET_TOPIC: ${topic}`)).toEqual({ answer: 'Answer.', topic });
-      expect(splitMarketTopic(`Answer. MARKET_TOPIC: ${topic}.`)).toEqual({ answer: 'Answer.', topic });
-    },
-  );
-
-  it('searches nothing when the marker is not the last line, and still removes it', () => {
-    expect(splitMarketTopic('One.\nMARKET_TOPIC: platform engineer hiring\nTwo.')).toEqual({
-      answer: 'One.\nTwo.',
-      topic: null,
-    });
-  });
-});
-
 describe('safeMarketTopic', () => {
+  it.each([
+    ['a first name', 'Dana engineer hiring'],
+    ['a first name in small letters', 'dana engineer hiring'],
+    ['a full name in capitals', 'DANA WHITLOW engineer hiring'],
+    ['a name after a comma', 'engineer hiring, Whitlow'],
+    ['a name after a slash', 'engineer/Whitlow hiring'],
+    ['a name in brackets', 'engineer hiring (Whitlow)'],
+    ['a place', 'engineer hiring in Portland'],
+    ['a company not in the pipeline', 'Brightwave engineer hiring'],
+    ['an abbreviation the list does not have', 'Sr engineer hiring'],
+    ['a made-up word', 'zorblat engineer hiring'],
+  ])('refuses any word that is not an everyday job word: %s', (_name, topic) => {
+    expect(safeMarketTopic(topic, [])).toBeNull();
+  });
+
+  it.each([
+    'senior software engineer hiring',
+    'registered nurse demand',
+    'entry level data analyst jobs',
+    'python developer salary trends',
+    'remote product manager openings',
+    'teacher job market',
+    'truck driver demand',
+    'accountant hiring outlook',
+  ])('allows a topic made only of everyday job words: %p', (topic) => {
+    expect(safeMarketTopic(topic, [])).toBe(topic);
+  });
+
   const companies = ['Quillmark', 'Fernhollow Labs, Inc.', 'J.P. Saltmere', 'Café Orvane', 'Lúma', 'Cloud Systems'];
 
   it.each([

@@ -27,7 +27,10 @@ let vertex: jest.Mock;
 let releaseHeld: () => void;
 let held: Array<Promise<unknown>>;
 
-const vertexOk = (text = 'Quillmark, Monday at 10:30 AM.', finishReason = 'STOP') => ({
+/** What chat asks Gemini for: the answer, and a search topic only for a job market question. */
+const chatReply = (answer: string, marketTopic = '') => JSON.stringify({ answer, marketTopic });
+
+const vertexOk = (text = chatReply('Quillmark, Monday at 10:30 AM.'), finishReason = 'STOP') => ({
   ok: true,
   status: 200,
   json: async () => ({
@@ -231,8 +234,50 @@ describe('which brief, and what is sent', () => {
     expect(system).toMatch(/make no claims about the job market, not even as a likely reason/i);
     expect(system).toMatch(/when the question is about the job market, don't say market data is missing/i);
     expect(system).not.toMatch(/you have no job market data/i); // the market section may follow
-    expect(system).toMatch(/MARKET_TOPIC:/);
+    expect(system).toMatch(/"marketTopic"/);
     expect(system).toMatch(/never put a company.*in the topic/i);
+    expect(system).toMatch(/"senior", not "Sr\."/);
+    expect(system).toMatch(/call the figures "your pipeline", never by the names of fields in the data, such as pipelineNumbers/i);
+    expect(system).not.toMatch(/MARKET_TOPIC/);
+  });
+
+  it('asks Gemini for a JSON reply with an answer and a search topic, both required', async () => {
+    await ask();
+    const config = JSON.parse(vertex.mock.calls[0][1].body as string).generationConfig;
+    expect(config.responseMimeType).toBe('application/json');
+    expect(config.responseSchema).toEqual({
+      type: 'object',
+      properties: { answer: { type: 'string' }, marketTopic: { type: 'string' } },
+      required: ['answer', 'marketTopic'],
+      propertyOrdering: ['answer', 'marketTopic'],
+    });
+  });
+
+  it.each([
+    ['plain text instead of JSON', 'Quillmark, Monday.'],
+    ['JSON with no answer', JSON.stringify({ marketTopic: '' })],
+    ['an answer that is not text', JSON.stringify({ answer: 4, marketTopic: '' })],
+    ['a JSON list', JSON.stringify(['Quillmark'])],
+  ])('asks for a narrower question when the reply is %s, and keeps the turn (it was billed)', async (_name, text) => {
+    vertex.mockResolvedValue(vertexOk(text));
+    const res = await ask();
+    expect(res.status).toBe(503);
+    expect((await res.json()).code).toBe('chat_no_answer');
+    expect(turns()).toBe(1);
+  });
+
+  it.each(['none', 'None.', 'N/A', 'n/a', 'NA', 'null', 'not applicable', 'No topic'])(
+    'treats a topic of %p as no topic: no search and no market section',
+    async (marketTopic) => {
+      vertex.mockResolvedValue(vertexOk(chatReply('Quillmark, Monday.', marketTopic)));
+      expect(await (await ask()).json()).toEqual({ answer: 'Quillmark, Monday.' });
+      expect(vertex).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('shows the answer as written, with no field names, quotes or topic in it', async () => {
+    vertex.mockResolvedValue(vertexOk(chatReply('  Quillmark, Monday.\nPrepare today.  ')));
+    expect(await (await ask()).json()).toEqual({ answer: 'Quillmark, Monday.\nPrepare today.' });
   });
 
   it("works out the numbers from this user's roles only, closed ones included", async () => {
@@ -364,10 +409,10 @@ describe('market context', () => {
   /** Chat names `topic`; the search call does `search`. */
   const answers = (topic: string, search: () => unknown = grounded) =>
     vertex.mockImplementation(async (_url: string, init: RequestInit) =>
-      isSearch(init) ? search() : vertexOk(`${FROM_DATA}\nMARKET_TOPIC: ${topic}`),
+      isSearch(init) ? search() : vertexOk(chatReply(FROM_DATA, topic)),
     );
 
-  it('answers from the data first, then adds cited market context, with the topic line removed', async () => {
+  it('answers from the data first, then adds cited market context, with no topic in the answer', async () => {
     answers('platform engineer hiring');
     const res = await ask(MARKET_QUESTION);
     expect(res.status).toBe(200);
@@ -489,7 +534,7 @@ describe('market context', () => {
     vertex.mockImplementation(async (_url: string, init: RequestInit) => {
       if (isSearch(init)) return grounded();
       jest.setSystemTime(Date.now() + seconds * 1000);
-      return vertexOk(`${FROM_DATA}\nMARKET_TOPIC: platform engineer hiring`);
+      return vertexOk(chatReply(FROM_DATA, 'platform engineer hiring'));
     });
     const body = await (await ask(MARKET_QUESTION)).json();
     expect(body.marketContext.status).toBe(ms ? 'ok' : 'unavailable');
@@ -523,7 +568,7 @@ describe('market context', () => {
         return vertexOk();
       }
       await chatMayAnswer;
-      return vertexOk(`${FROM_DATA}\nMARKET_TOPIC: platform engineer hiring`);
+      return vertexOk(chatReply(FROM_DATA, 'platform engineer hiring'));
     });
     let letChatAnswer = () => {};
     const chatMayAnswer = new Promise<void>((resolve) => (letChatAnswer = resolve));
@@ -564,8 +609,8 @@ describe('market context', () => {
     expect(vertex).toHaveBeenCalledTimes(1);
   });
 
-  it('asks for a narrower question when the reply is only a topic line, and does not search', async () => {
-    vertex.mockImplementation(async () => vertexOk('MARKET_TOPIC: platform engineer hiring'));
+  it('asks for a narrower question when the reply has a topic but no answer, and does not search', async () => {
+    vertex.mockImplementation(async () => vertexOk(chatReply('  ', 'platform engineer hiring')));
     const res = await ask(MARKET_QUESTION);
     expect((await res.json()).code).toBe('chat_no_answer');
     expect(vertex).toHaveBeenCalledTimes(1);

@@ -86,6 +86,8 @@ export function buildGeminiRequestBody(options: {
   json: boolean;
   maxOutputTokens?: number;
   googleSearch?: boolean;
+  /** Only with json. Keep it simple: Vertex can refuse a complex schema with a 400. */
+  responseSchema?: Record<string, unknown>;
 }): Record<string, unknown> {
   return {
     systemInstruction: { parts: [{ text: options.systemPrompt }] },
@@ -97,6 +99,7 @@ export function buildGeminiRequestBody(options: {
       // parameters are ignored by the backend and should be removed.
       maxOutputTokens: options.maxOutputTokens ?? GEMINI_MAX_OUTPUT_TOKENS,
       ...(options.json ? { responseMimeType: 'application/json' } : {}),
+      ...(options.json && options.responseSchema ? { responseSchema: options.responseSchema } : {}),
       // Vertex REST enum ThinkingLevel. 3.8-flash defaults to MEDIUM and
       // rejects MINIMAL; thinkingBudget is deprecated for Gemini 3.
       thinkingConfig: { thinkingLevel: 'LOW' },
