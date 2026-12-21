@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import type { Db } from '../db/index.js';
 import { answerBriefingChat, isChatAllowed, parseChatRequest } from '../lib/briefingChat.js';
-import { isChatAvailable } from '../lib/llmClient.js';
+import { isChatAvailable, LlmSlotWaitError } from '../lib/llmClient.js';
 import {
   generateDailyBriefingForUser,
   generateDailyBriefingsForAllUsers,
@@ -92,7 +92,11 @@ export function dailyBriefingsRouter(db: Db): Router {
           return;
       }
     } catch (err) {
-      console.error('[briefing-chat] Gemini call failed', err);
+      if (err instanceof LlmSlotWaitError) {
+        console.warn('[briefing-chat] Gave up waiting for a free Gemini slot');
+      } else {
+        console.error('[briefing-chat] Gemini call failed', err);
+      }
       res.status(503).json(CHAT_UNAVAILABLE);
     }
   });

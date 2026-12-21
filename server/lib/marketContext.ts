@@ -1,6 +1,6 @@
 import { getAiSpendLedger, marketTurnsKey, pacificDay } from './aiSpend.js';
 import type { GeminiResponse } from './geminiVertex.js';
-import { generateMarketSearch, LlmNotBilledError, LlmQuotaError } from './llmClient.js';
+import { generateMarketSearch, LlmNotBilledError, LlmQuotaError, LlmSlotWaitError } from './llmClient.js';
 
 /**
  * Market context for chat on the daily brief (#168). Chat ends its answer with a general topic when
@@ -343,6 +343,7 @@ async function searchMarket(
     if (err instanceof LlmQuotaError) {
       return notRun(err.limit === 'provider' ? err.reason : err.limit);
     }
+    if (err instanceof LlmSlotWaitError) return notRun('no_free_slot');
     console.error('[briefing-chat] Market search failed', err);
     return UNAVAILABLE;
   }

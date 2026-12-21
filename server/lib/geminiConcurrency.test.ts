@@ -3,7 +3,13 @@ import { GoogleAuth } from 'google-auth-library';
 import { chatSpendKey, estimateCallCostMicros, getAiSpendLedger, pacificDay, registerAiSpendLedger } from './aiSpend.js';
 import { GEMINI_MAX_OUTPUT_TOKENS } from './geminiVertex.js';
 import { generateDailyBriefingForUser } from './briefingGenerator.js';
-import { generateLlmCompletion, generateMarketSearch, LlmNotBilledError, LlmQuotaError } from './llmClient.js';
+import {
+  CHAT_SLOT_WAIT_MS,
+  generateLlmCompletion,
+  generateMarketSearch,
+  LlmNotBilledError,
+  LlmQuotaError,
+} from './llmClient.js';
 import { createTestDb, seedTestUser } from './testDb.js';
 
 jest.mock('google-auth-library', () => ({
@@ -241,9 +247,16 @@ describe('the daily cap says it is the daily cap', () => {
 });
 
 describe('a chat question waiting for a slot', () => {
-  const WAIT_MS = 10_000;
+  /** Every call a test starts, so cleanup can finish them all even after a failed assertion. */
+  let pending: Array<Promise<unknown>>;
+  const track = <T>(call: Promise<T>): Promise<T> => {
+    pending.push(call.catch(() => {}));
+    return call;
+  };
   const ask = (purpose: 'chat' | 'extract' | 'brief', userPrompt: string) =>
-    generateLlmCompletion({ purpose, systemPrompt: 's', userPrompt });
+    track(generateLlmCompletion({ purpose, systemPrompt: 's', userPrompt }));
+  const search = (signal: AbortSignal) =>
+    track(generateMarketSearch({ systemPrompt: 's', userPrompt: 'topic', signal }));
   const settle = () => new Promise((r) => setTimeout(r, 5));
   const sent = () =>
     (global.fetch as jest.Mock).mock.calls.map(
@@ -257,10 +270,11 @@ describe('a chat question waiting for a slot', () => {
   let busy: Array<Promise<unknown>>;
 
   beforeEach(async () => {
+    pending = [];
     answer = [];
     waitedTooLong = new AbortController();
     const real = AbortSignal.timeout.bind(AbortSignal);
-    jest.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => (ms === WAIT_MS ? waitedTooLong.signal : real(ms)));
+    jest.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => (ms === CHAT_SLOT_WAIT_MS ? waitedTooLong.signal : real(ms)));
     global.fetch = jest.fn().mockImplementation(async () => {
       await new Promise<void>((resolve) => answer.push(resolve));
       return ok();
@@ -270,15 +284,21 @@ describe('a chat question waiting for a slot', () => {
     expect(sent()).toHaveLength(4); // control: every slot is taken
   });
 
-  const finishAll = async (waiting: Array<Promise<unknown>>) => {
-    const all = Promise.all([...busy, ...waiting]);
+  /** Answers every call until all have finished. Fails, rather than hangs, if a slot was lost. */
+  const drain = async () => {
     let done = false;
-    void all.then(() => (done = true));
-    while (!done) {
+    void Promise.all(pending).then(() => (done = true));
+    for (let round = 0; round < 200 && !done; round++) {
       answer.splice(0).forEach((finish) => finish());
       await settle();
     }
-    return all;
+    if (!done) throw new Error('calls still waiting after every answer: a slot was lost');
+  };
+  afterEach(drain);
+
+  const finishAll = async (waiting: Array<Promise<unknown>>) => {
+    await drain();
+    return Promise.all([...busy, ...waiting]);
   };
 
   it('gives up at the limit, before it reserves or sends anything', async () => {
@@ -336,16 +356,16 @@ describe('a chat question waiting for a slot', () => {
     const waiting = [ask('extract', 'email'), ask('brief', 'brief')];
     waitedTooLong.abort();
     await settle();
-    expect(AbortSignal.timeout).not.toHaveBeenCalledWith(WAIT_MS);
+    expect(AbortSignal.timeout).not.toHaveBeenCalledWith(CHAT_SLOT_WAIT_MS);
     expect((await finishAll(waiting)).slice(4)).toEqual(['hello', 'hello']);
   });
 
   it("a market search leaves the queue at its caller's deadline", async () => {
     const deadline = new AbortController();
-    const search = generateMarketSearch({ systemPrompt: 's', userPrompt: 'topic', signal: deadline.signal }).catch((err) => err);
+    const searching = search(deadline.signal).catch((err) => err);
     const email = ask('extract', 'email');
     deadline.abort();
-    expect(await search).toBeInstanceOf(LlmNotBilledError);
+    expect(await searching).toBeInstanceOf(LlmNotBilledError);
 
     answer.shift()!();
     await settle();
@@ -354,8 +374,7 @@ describe('a chat question waiting for a slot', () => {
   });
 
   it('a market search whose deadline has already passed does not join the queue', async () => {
-    const search = generateMarketSearch({ systemPrompt: 's', userPrompt: 'topic', signal: AbortSignal.abort() });
-    await expect(search).rejects.toBeInstanceOf(LlmNotBilledError);
+    await expect(search(AbortSignal.abort())).rejects.toBeInstanceOf(LlmNotBilledError);
     await finishAll([]);
   });
 });

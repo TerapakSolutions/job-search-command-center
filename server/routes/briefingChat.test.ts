@@ -3,7 +3,7 @@ import http from 'node:http';
 import { createApp } from '../app.js';
 import { communications, dailyBriefings, interviews } from '../db/schema.js';
 import { chatSpendKey, chatTurnsKey, getAiSpendLedger, marketSpendKey, marketTurnsKey, pacificDay, registerAiSpendLedger } from '../lib/aiSpend.js';
-import { generateLlmCompletion } from '../lib/llmClient.js';
+import { CHAT_SLOT_WAIT_MS, generateLlmCompletion } from '../lib/llmClient.js';
 import { createSessionToken } from '../lib/session.js';
 import { createTestDb, seedApplication, seedInboundEmail, seedTestUser } from '../lib/testDb.js';
 
@@ -23,6 +23,9 @@ let server: http.Server;
 let baseUrl: string;
 /** Vertex only; requests to the local test server go through the real fetch. */
 let vertex: jest.Mock;
+/** Calls a test holds on Vertex. afterEach lets them finish, so a failed assertion can't keep a slot. */
+let releaseHeld: () => void;
+let held: Array<Promise<unknown>>;
 
 const vertexOk = (text = 'Quillmark, Monday at 10:30 AM.', finishReason = 'STOP') => ({
   ok: true,
@@ -34,6 +37,8 @@ const vertexOk = (text = 'Quillmark, Monday at 10:30 AM.', finishReason = 'STOP'
 });
 
 beforeEach(async () => {
+  releaseHeld = () => {};
+  held = [];
   jest.useFakeTimers({ doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval', 'nextTick', 'queueMicrotask'] });
   jest.setSystemTime(new Date('2026-12-18T20:00:00Z'));
   process.env = {
@@ -69,6 +74,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  releaseHeld();
+  await Promise.allSettled(held);
   server.closeAllConnections();
   await new Promise<void>((resolve) => server.close(() => resolve()));
   global.fetch = realFetch;
@@ -76,6 +83,13 @@ afterEach(async () => {
   jest.useRealTimers();
   jest.restoreAllMocks();
 });
+
+/** Waits for a condition, but fails fast rather than hang the file. */
+async function until(condition: () => boolean) {
+  const giveUpAt = performance.now() + 3000;
+  while (!condition() && performance.now() < giveUpAt) await new Promise((r) => setTimeout(r, 2));
+  expect(condition()).toBe(true);
+}
 
 function seedBrief(userId: string, id: string, briefingDate: string) {
   const at = `${briefingDate}T14:00:00.000Z`;
@@ -289,26 +303,26 @@ describe('when Gemini does not answer', () => {
   it('a question that waits too long for a free slot is turned away quickly and gives the turn back', async () => {
     const waitedTooLong = new AbortController();
     const real = AbortSignal.timeout.bind(AbortSignal);
-    jest.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => (ms === 10_000 ? waitedTooLong.signal : real(ms)));
-    let finish = () => {};
-    const held = new Promise<void>((resolve) => (finish = resolve));
+    jest.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => (ms === CHAT_SLOT_WAIT_MS ? waitedTooLong.signal : real(ms)));
+    const hold = new Promise<void>((resolve) => (releaseHeld = resolve));
     vertex.mockImplementation(async () => {
-      await held;
+      await hold;
       return vertexOk();
     });
-    const email = () => generateLlmCompletion({ purpose: 'extract', systemPrompt: 's', userPrompt: 'u' });
-    const busy = [email(), email(), email(), email()];
+    held = [1, 2, 3, 4].map(() => generateLlmCompletion({ purpose: 'extract', systemPrompt: 's', userPrompt: 'u' }));
 
     const asking = ask();
-    while (turns() === 0) await new Promise((r) => setTimeout(r, 5)); // the question is in the queue
+    await until(() => turns() === 1); // the question is in the queue
     waitedTooLong.abort();
     const res = await asking; // every slot is still taken
     expect(res.status).toBe(503);
     expect((await res.json()).code).toBe('chat_unavailable');
     expect(turns()).toBe(0);
+    expect(console.warn).toHaveBeenCalledWith('[briefing-chat] Gave up waiting for a free Gemini slot');
+    expect(console.error).not.toHaveBeenCalled();
 
-    finish();
-    await Promise.all(busy);
+    releaseHeld();
+    await Promise.all(held);
     expect(vertex).toHaveBeenCalledTimes(4);
   });
 
@@ -484,7 +498,8 @@ describe('market context', () => {
   });
 
   it('sends the first answer at the deadline even if the search never comes back', async () => {
-    answers('platform engineer hiring', () => new Promise(() => {}));
+    // Never comes back during the test; afterEach lets it end, so it doesn't keep a slot for later tests.
+    answers('platform engineer hiring', () => new Promise((resolve) => (releaseHeld = () => resolve(grounded()))));
     const deadline = new AbortController();
     const real = AbortSignal.timeout.bind(AbortSignal);
     jest.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => (ms === 20_000 ? deadline.signal : real(ms)));
@@ -494,6 +509,38 @@ describe('market context', () => {
     expect(await (await res).json()).toEqual(UNAVAILABLE);
     expect(marketSpent()).toBeGreaterThan(0); // it was sent, so it may be billed
     expect(marketTurns()).toBe(1);
+  });
+
+  it('gives the market answer back when the search gives up waiting for a free slot, and still answers', async () => {
+    const deadline = new AbortController();
+    const real = AbortSignal.timeout.bind(AbortSignal);
+    jest.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => (ms === 20_000 ? deadline.signal : real(ms)));
+    const hold = new Promise<void>((resolve) => (releaseHeld = resolve));
+    vertex.mockImplementation(async (_url: string, init: RequestInit) => {
+      if (isSearch(init)) return grounded();
+      if (JSON.parse(init.body as string).contents[0].parts[0].text === 'u') {
+        await hold;
+        return vertexOk();
+      }
+      await chatMayAnswer;
+      return vertexOk(`${FROM_DATA}\nMARKET_TOPIC: platform engineer hiring`);
+    });
+    let letChatAnswer = () => {};
+    const chatMayAnswer = new Promise<void>((resolve) => (letChatAnswer = resolve));
+    const email = () => generateLlmCompletion({ purpose: 'extract', systemPrompt: 's', userPrompt: 'u' });
+    held = [email(), email(), email()];
+    const res = ask(MARKET_QUESTION); // takes the last slot
+    await until(() => vertex.mock.calls.length === 4);
+    held.push(email()); // gets the chat call's slot when it ends, so the search must wait
+    letChatAnswer();
+    await until(() => marketTurns() === 1); // the search is in the queue
+    deadline.abort();
+
+    expect(await (await res).json()).toEqual(UNAVAILABLE);
+    expect(marketTurns()).toBe(0);
+    expect(marketSpent()).toBe(0);
+    expect(vertex.mock.calls.some(([, init]) => isSearch(init))).toBe(false);
+    expect(console.warn).toHaveBeenCalledWith('[briefing-chat] Market search: not run, no_free_slot');
   });
 
   it('gives 3 market answers a day, then still answers from the data', async () => {
