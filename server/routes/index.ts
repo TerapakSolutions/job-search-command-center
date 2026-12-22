@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
 import {
   applications,
@@ -10,6 +10,7 @@ import {
 } from '../db/schema.js';
 import { Router } from 'express';
 import { createCrudRouter } from '../lib/crudRouter.js';
+import { pacificDay } from '../lib/aiSpend.js';
 import { followedUpAtByContact, recordLoggedReply } from '../lib/followUpState.js';
 
 const PAY_PERIODS = new Set(['year', 'hour']);
@@ -21,6 +22,23 @@ function oneOf(allowed: Set<string>, value: unknown): string | null {
 
 function optionalText(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+/**
+ * Moving a role INTO Applied saves that day (Pacific) as its applied date, when it has none (#170).
+ * The CASE reads the row before the update: on a move, a date already stored is kept; a role that
+ * was already Applied gets the body's dateApplied as before, so editing an undated Applied role never
+ * invents a date. Applies only when the request names Applied and gives no date.
+ */
+export function appliedDateOnMove(
+  body: Record<string, unknown>,
+  timestamp: string,
+): { dateApplied?: SQL } {
+  if (body.status !== 'applied' || body.dateApplied) return {};
+  const otherwise = body.dateApplied === undefined ? sql`${applications.dateApplied}` : sql`NULL`;
+  return {
+    dateApplied: sql`CASE WHEN ${applications.status} <> 'applied' THEN coalesce(${applications.dateApplied}, ${pacificDay(new Date(timestamp))}) ELSE ${otherwise} END`,
+  };
 }
 
 export function applicationsRouter(db: Db) {
@@ -76,6 +94,7 @@ export function applicationsRouter(db: Db) {
       ...(body.dateApplied !== undefined && {
         dateApplied: body.dateApplied ? String(body.dateApplied) : null,
       }),
+      ...appliedDateOnMove(body, timestamp),
       ...(body.status !== undefined && { status: String(body.status) }),
       ...(body.notes !== undefined && { notes: String(body.notes) }),
       ...(body.interviewDate !== undefined && {
