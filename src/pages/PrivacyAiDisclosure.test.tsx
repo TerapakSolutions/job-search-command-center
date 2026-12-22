@@ -2,6 +2,7 @@
 import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import PrivacyPage from './PrivacyPage';
+import { CONSUMER_DOMAINS } from '../lib/outlookCompose';
 
 jest.mock('../components/ContactLine', () => ({ __esModule: true, default: () => null }));
 
@@ -98,10 +99,13 @@ describe('privacy page: Open in Outlook', () => {
     expect(who).toMatch(
       /If you click Open in Outlook on a draft reply, your browser sends Microsoft the draft, who it's to and its subject/,
     );
-    // Must match CONSUMER_DOMAINS in src/lib/outlookCompose.ts: any other domain sends login_hint.
-    expect(who).toMatch(
-      /Unless your address ends in gmail\.com, googlemail\.com, outlook\.com, hotmail\.com, live\.com, msn\.com, yahoo\.com, icloud\.com, me\.com, aol\.com, proton\.me or protonmail\.com, Microsoft also gets your address/,
+    const listed = who.match(
+      /Unless your sign-in email address is an (.*?) address, Microsoft also gets your sign-in email address/,
     );
+    expect(listed).not.toBeNull();
+    // Any domain outside CONSUMER_DOMAINS sends login_hint, so the page must list exactly that set.
+    const domains = [...(listed?.[1] ?? '').matchAll(/@([a-z.]+[a-z])/g)].map((m) => m[1]).sort();
+    expect(domains).toEqual([...CONSUMER_DOMAINS].sort());
     expect(who).not.toMatch(/work or school address/);
   });
 });

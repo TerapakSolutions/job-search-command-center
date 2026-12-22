@@ -83,10 +83,10 @@ export default function PrivacyPage() {
             address and the amount in our Stripe account, and Stripe may email you a receipt.{' '}
             If you click Open in Outlook on a draft reply, your browser sends{' '}
             <strong>Microsoft</strong> the draft, who it&apos;s to and its subject, so Outlook can
-            open it for you to edit and send. Unless your address ends in gmail.com, googlemail.com,
-            outlook.com, hotmail.com, live.com, msn.com, yahoo.com, icloud.com, me.com, aol.com,
-            proton.me or protonmail.com, Microsoft also gets your address, so Outlook opens the
-            right account.{' '}
+            open it for you to edit and send. Unless your sign-in email address is an @gmail.com,
+            @googlemail.com, @outlook.com, @hotmail.com, @live.com, @msn.com, @yahoo.com,
+            @icloud.com, @me.com, @aol.com, @proton.me or @protonmail.com address, Microsoft also
+            gets your sign-in email address, so Outlook opens the right account.{' '}
             <strong>Google Analytics</strong> counts which screens are opened, with its own
             cookies but no personal data. If you use Report a problem, your message, your email
             address and the page you were on go to our team on <strong>Slack</strong> and, through Postmark, to our feedback inbox, so we
