@@ -106,13 +106,15 @@ describe('DailyBriefingPanel when the daily AI limit was reached', () => {
     expect(container.textContent).toContain('rules only');
   });
 
-  it('keeps the monthly text for a paused brief with no daily-cap reason', async () => {
+  // No daily-cap reason: Gemini refused (credit used up or billing off), which waiting doesn't fix (#177).
+  it('says AI is paused for now, with no monthly limit, for a paused brief with no daily-cap reason', async () => {
     (fetchLatestBriefing as jest.Mock).mockResolvedValue(
       briefing({ data: { ...briefing().data, summarySource: 'paused' } }),
     );
     const { container } = render(<DailyBriefingPanel />);
 
-    expect(await screen.findByText(/AI features are paused until the monthly limit resets\./)).toBeTruthy();
+    expect(await screen.findByText(/AI features are paused for now\./)).toBeTruthy();
     expect(container.textContent).not.toContain('until tomorrow');
+    expect(container.textContent).not.toContain('monthly limit');
   });
 });
