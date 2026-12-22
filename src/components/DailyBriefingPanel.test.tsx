@@ -186,7 +186,7 @@ describe('DailyBriefingPanel', () => {
     expect(second.container.textContent).not.toContain('rules only');
   });
 
-  it('says the AI is paused when the monthly AI budget was used up', async () => {
+  it('says the AI is paused for now when Gemini refuses (credit used up or billing off)', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       json: async () => ({ supportEmail: 'help@terapak.com' }),
@@ -197,7 +197,7 @@ describe('DailyBriefingPanel', () => {
     render(<DailyBriefingPanel />);
 
     expect(
-      await screen.findByText(/AI features are paused until the monthly limit resets\. This brief was written without AI\./),
+      await screen.findByText(/AI features are paused for now\. This brief was written without AI\./),
     ).toBeTruthy();
     const link = await screen.findByRole('link', { name: 'help@terapak.com' });
     expect(link.getAttribute('href')).toBe('mailto:help@terapak.com');
