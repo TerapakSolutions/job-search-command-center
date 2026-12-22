@@ -14,10 +14,11 @@ interface CrudRouterOptions<TInsert extends Record<string, unknown>> {
   idCol: Column;
   userIdCol: Column;
   buildCreate: (body: Record<string, unknown>, id: string, timestamp: string) => TInsert;
+  /** A value may be SQL, read against the row before the update (as applications' applied date is). */
   buildUpdate: (
     body: Record<string, unknown>,
     timestamp: string,
-  ) => Partial<TInsert>;
+  ) => { [K in keyof TInsert]?: TInsert[K] | SQL };
   /** Runs after a row is created, with the stored row, in the same transaction (optional). */
   afterCreate?: (row: Record<string, unknown>, userId: string) => void;
 }

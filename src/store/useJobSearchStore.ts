@@ -174,16 +174,30 @@ const storeCreator = (
       ),
     }));
     if (!isDemoMode()) {
-      applicationsApi.update(id, input).catch(() => {
-        if (previous) {
+      applicationsApi
+        .update(id, input)
+        .then((saved) => {
+          // A move into Applied gets its date on the server (#170). Take it, or a later form save,
+          // which sends the whole form, would clear it again.
+          if (!saved?.dateApplied) return;
           set((state) => ({
             applications: state.applications.map((app) =>
-              app.id === id ? previous : app,
+              app.id === id && !app.dateApplied
+                ? { ...app, dateApplied: saved.dateApplied }
+                : app,
             ),
-            error: 'Failed to update application.',
           }));
-        }
-      });
+        })
+        .catch(() => {
+          if (previous) {
+            set((state) => ({
+              applications: state.applications.map((app) =>
+                app.id === id ? previous : app,
+              ),
+              error: 'Failed to update application.',
+            }));
+          }
+        });
     }
   },
 
