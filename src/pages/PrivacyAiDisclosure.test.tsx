@@ -71,3 +71,20 @@ describe('privacy page: AI processing', () => {
     expect(limit).not.toMatch(/month/);
   });
 });
+
+// #178: every vendor that gets data is named, with what it gets.
+describe('privacy page: Stripe and brief emails', () => {
+  it('names Stripe for donations and says the app sends it only the amount', () => {
+    const who = sectionText('Who else handles your data');
+    expect(who).toMatch(/If you donate, Stripe runs the payment page/);
+    expect(who).toMatch(/The app sends Stripe only the amount, and gets nothing back about you/);
+  });
+
+  it('says brief emails would go through Postmark, with what they carry', () => {
+    const who = sectionText('Who else handles your data');
+    expect(who).toMatch(/Brief emails are off for now/);
+    expect(who).toMatch(
+      /Postmark will also deliver your daily brief to your inbox, with your name, email address and the brief's text/,
+    );
+  });
+});

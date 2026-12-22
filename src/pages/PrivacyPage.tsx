@@ -66,7 +66,20 @@ export default function PrivacyPage() {
             >
               Postmark privacy
             </a>
-            ). <strong>Fly.io</strong> hosts the server and database.{' '}
+            ). Brief emails are off for now. If they are turned on, Postmark will also deliver your
+            daily brief to your inbox, with your name, email address and the brief&apos;s text.{' '}
+            <strong>Fly.io</strong> hosts the server and database. If you donate,{' '}
+            <strong>Stripe</strong> runs the payment page (
+            <a
+              href="https://stripe.com/privacy"
+              target="_blank"
+              rel="noreferrer"
+              className="text-blue-600 hover:underline"
+            >
+              Stripe privacy
+            </a>
+            ). You enter your payment details there. The app sends Stripe only the amount, and gets
+            nothing back about you.{' '}
             <strong>Google Analytics</strong> counts which screens are opened, with its own
             cookies but no personal data. If you use Report a problem, your message, your email
             address and the page you were on go to our team on <strong>Slack</strong> and, through Postmark, to our feedback inbox, so we
