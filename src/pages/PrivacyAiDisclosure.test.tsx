@@ -91,3 +91,17 @@ describe('privacy page: Stripe and brief emails', () => {
     );
   });
 });
+
+describe('privacy page: Open in Outlook', () => {
+  it('says the Outlook link sends the draft to Microsoft, and when your address goes too', () => {
+    const who = sectionText('Who else handles your data');
+    expect(who).toMatch(
+      /If you click Open in Outlook on a draft reply, your browser sends Microsoft the draft, who it's to and its subject/,
+    );
+    // Must match CONSUMER_DOMAINS in src/lib/outlookCompose.ts: any other domain sends login_hint.
+    expect(who).toMatch(
+      /Unless your address ends in gmail\.com, googlemail\.com, outlook\.com, hotmail\.com, live\.com, msn\.com, yahoo\.com, icloud\.com, me\.com, aol\.com, proton\.me or protonmail\.com, Microsoft also gets your address/,
+    );
+    expect(who).not.toMatch(/work or school address/);
+  });
+});
