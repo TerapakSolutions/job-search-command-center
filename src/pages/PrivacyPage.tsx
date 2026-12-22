@@ -78,8 +78,9 @@ export default function PrivacyPage() {
             >
               Stripe privacy
             </a>
-            ). You enter your payment details there. The app sends Stripe only the amount, and gets
-            nothing back about you.{' '}
+            ). You enter your name, email address and payment details there, and Stripe keeps them.
+            The app sends Stripe nothing about you, only the amount. We can see your name, email
+            address and the amount in our Stripe account, and Stripe may email you a receipt.{' '}
             <strong>Google Analytics</strong> counts which screens are opened, with its own
             cookies but no personal data. If you use Report a problem, your message, your email
             address and the page you were on go to our team on <strong>Slack</strong> and, through Postmark, to our feedback inbox, so we

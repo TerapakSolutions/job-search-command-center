@@ -74,10 +74,13 @@ describe('privacy page: AI processing', () => {
 
 // #178: every vendor that gets data is named, with what it gets.
 describe('privacy page: Stripe and brief emails', () => {
-  it('names Stripe for donations and says the app sends it only the amount', () => {
+  it('names Stripe for donations, what it keeps, and what we can see', () => {
     const who = sectionText('Who else handles your data');
     expect(who).toMatch(/If you donate, Stripe runs the payment page/);
-    expect(who).toMatch(/The app sends Stripe only the amount, and gets nothing back about you/);
+    expect(who).toMatch(/You enter your name, email address and payment details there, and Stripe keeps them/);
+    expect(who).toMatch(/The app sends Stripe nothing about you, only the amount/);
+    expect(who).toMatch(/We can see your name, email address and the amount in our Stripe account/);
+    expect(who).not.toMatch(/gets nothing back about you/);
   });
 
   it('says brief emails would go through Postmark, with what they carry', () => {
