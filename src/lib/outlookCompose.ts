@@ -6,7 +6,8 @@ const OUTLOOK_COMPOSE = 'https://outlook.office.com/mail/deeplink/compose';
 
 // Not Microsoft work accounts: never sent as a hint, so the link behaves as
 // before and the address doesn't go to Microsoft.
-const CONSUMER_DOMAINS = new Set([
+// The privacy page lists these; its test fails if the two differ.
+export const CONSUMER_DOMAINS: ReadonlySet<string> = new Set([
   'gmail.com',
   'googlemail.com',
   'outlook.com',
