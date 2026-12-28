@@ -8,6 +8,7 @@ import {
   hasCompletedAutomationAction,
   queueProcessingApproval,
   recordEmailAutomationAudit,
+  reopenForEmail,
   updatePipelineFromEmail,
   upsertInterviewFromEmail,
 } from './emailAutomationService.js';
@@ -233,7 +234,12 @@ export function applySafeAutomationRules(
     };
   }
 
-  const analysis = analyzeEmailAutomation(db, userId, emailId);
+  let analysis = analyzeEmailAutomation(db, userId, emailId);
+  // First, so every rule below sees the role at its real stage.
+  const aboutId = analysis?.matches.bestMatch?.applicationId ?? analysis?.duplicateApplicationId;
+  if (aboutId && reopenForEmail(db, userId, row, aboutId)) {
+    analysis = analyzeEmailAutomation(db, userId, emailId);
+  }
   if (!analysis) {
     return {
       results: [],

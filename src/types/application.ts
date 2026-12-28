@@ -55,6 +55,10 @@ export interface Application {
   status: PipelineStatus;
   notes: string;
   interviewDate: string | null;
+  // Set by the server when the quiet-days rule archived this role, with the
+  // stage it was in. Optional: older saved data and demo mode have neither.
+  autoArchivedAt?: string | null;
+  autoArchivedFrom?: PipelineStatus | null;
   createdAt: string;
   updatedAt: string;
 }

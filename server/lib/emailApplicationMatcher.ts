@@ -7,6 +7,7 @@ import {
   MATCH_CONFIDENCE_THRESHOLD,
 } from './emailAutomationTypes.js';
 import { isUnknownRole } from './emailAutomationMessages.js';
+import { isAutoArchived } from './autoArchive.js';
 
 function normalize(value: string | null | undefined): string {
   return (value ?? '')
@@ -121,6 +122,10 @@ export interface MatchEmailInput {
 const BOOKING_CLASSIFICATIONS = new Set(['Scheduling', 'Interview Request']);
 const BOOKING_MATCH_CONFIDENCE = 75;
 const CLOSED_STATUSES = new Set(['rejected', 'ghosted']);
+// A role archived only for being quiet still counts as open: an email reopens it.
+function isClosed(app: typeof applications.$inferSelect): boolean {
+  return CLOSED_STATUSES.has(app.status) && !isAutoArchived(app);
+}
 // An Application Confirmation announces a NEW application: it can only join an
 // existing one that is still open and whose role is the same. Titles that share
 // one weak word ("Senior ...") score about 4; spelling variants of one title
@@ -153,7 +158,7 @@ function matchBookingByContact(
     input.positionTitle && !isUnknownRole(input.positionTitle) ? input.positionTitle : null;
   const openApps = new Map(
     apps
-      .filter((app) => !CLOSED_STATUSES.has(app.status))
+      .filter((app) => !isClosed(app))
       .filter((app) => !namedRole || roleMatchScore(namedRole, app.roleTitle) > 0)
       .map((app) => [app.id, app]),
   );
@@ -251,7 +256,7 @@ export function matchEmailToApplications(
     }
 
     if (isNewApplicationClassification(input.classification)) {
-      if (CLOSED_STATUSES.has(app.status)) continue;
+      if (isClosed(app)) continue;
       if (
         !isUnknownRole(input.positionTitle) &&
         !isUnknownRole(app.roleTitle) &&
@@ -409,7 +414,7 @@ export function findDuplicateApplication(
   const normalizedCompany = normalize(companyName);
   for (const app of apps) {
     // A confirmation is a new application: a closed one is not its duplicate.
-    if (isNewApplicationClassification(options.classification) && CLOSED_STATUSES.has(app.status)) {
+    if (isNewApplicationClassification(options.classification) && isClosed(app)) {
       continue;
     }
     const companyScore = companyMatchScore(companyName, app.company);

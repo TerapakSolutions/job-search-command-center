@@ -148,6 +148,13 @@
       "when": 1940000000000,
       "tag": "0020_contact_last_reply_at",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1950000000000,
+      "tag": "0021_auto_archive",
+      "breakpoints": true
     }
   ]
 }

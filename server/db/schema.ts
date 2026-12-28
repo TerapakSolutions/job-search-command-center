@@ -9,6 +9,9 @@ export const users = sqliteTable('users', {
   // Business days after a meeting before its follow-up is due (1-14).
   // NULL means the default, 3. Set only via /api/user-settings.
   followUpAfterDays: integer('follow_up_after_days'),
+  // Archive Saved and Applied roles quiet for this many days (14-365).
+  // NULL means off. Set only via /api/auto-archive.
+  autoArchiveDays: integer('auto_archive_days'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });
@@ -36,6 +39,10 @@ export const applications = sqliteTable('applications', {
   status: text('status').notNull().default('saved'),
   notes: text('notes').notNull().default(''),
   interviewDate: text('interview_date'),
+  // Set only when the quiet-days rule archived this role, with the stage it was
+  // in; cleared when the stage changes. NULL when you archived it yourself.
+  autoArchivedAt: text('auto_archived_at'),
+  autoArchivedFrom: text('auto_archived_from'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });

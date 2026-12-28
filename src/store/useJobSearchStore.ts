@@ -177,7 +177,16 @@ const storeCreator = (
     const previous = get().applications.find((app) => app.id === id);
     set((state) => ({
       applications: state.applications.map((app) =>
-        app.id === id ? { ...app, ...input, updatedAt: nowIso() } : app,
+        app.id === id
+          ? {
+              ...app,
+              ...input,
+              // A stage change ends an auto-archive, as on the server.
+              ...(input.status !== undefined &&
+                input.status !== app.status && { autoArchivedAt: null, autoArchivedFrom: null }),
+              updatedAt: nowIso(),
+            }
+          : app,
       ),
     }));
     if (!isDemoMode()) {

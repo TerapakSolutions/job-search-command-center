@@ -44,6 +44,7 @@ import {
 import { saysSubmittedElsewhere } from './emailClassificationEngine.js';
 import { isBulkResendNotReply, isOutboundDecline } from './pingRecruiterSignals.js';
 import { laterReply } from './followUpState.js';
+import { DAY_MS, isAutoArchived, reopenAutoArchived } from './autoArchive.js';
 import {
   buildPipelineUpdateProposal,
   isForwardTransition,
@@ -117,17 +118,57 @@ function getEmailForUser(db: Db, userId: string, emailId: string) {
   return row;
 }
 
+// Not news about this role: unrelated mail, or a second vendor pitching it.
+const NEVER_REOPENS = new Set(['Not Job Related', 'Already Submitted Elsewhere']);
+
+/**
+ * A new email about an auto-archived role reopens it, before any rule reads its
+ * stage, so a late reply is handled as if it was never archived. Re-analyzing mail
+ * from before the archive does not. The day's grace covers mail that arrived
+ * just before the archive and was still being processed: had it been matched by
+ * then, the role would not have been quiet.
+ */
+export function reopenForEmail(
+  db: Db,
+  userId: string,
+  email: Pick<
+    typeof inboundEmails.$inferSelect,
+    'id' | 'receivedAt' | 'classification' | 'classificationConfidence'
+  >,
+  applicationId: string,
+): boolean {
+  if (NEVER_REOPENS.has(email.classification ?? '')) return false;
+  const app = db
+    .select()
+    .from(applications)
+    .where(and(eq(applications.id, applicationId), eq(applications.userId, userId)))
+    .get();
+  if (!app || !isAutoArchived(app)) return false;
+  if (!(Date.parse(email.receivedAt) > Date.parse(app.autoArchivedAt!) - DAY_MS)) return false;
+  if (!reopenAutoArchived(db, userId, applicationId)) return false;
+  recordAuditLog(db, {
+    userId,
+    inboundEmailId: email.id,
+    actionType: 'reopen_application',
+    confidence: email.classificationConfidence,
+    details: { reason: 'email_after_auto_archive' },
+    resultingChanges: { applicationId, status: app.autoArchivedFrom },
+  });
+  return true;
+}
+
 // Link an inbound email to one of the user's applications, replacing any
 // earlier link, or unlink it (applicationId null). Returns false, storing
 // nothing, when the user does not own the email or the application. Runs no
-// automation and changes nothing on the application.
+// automation; on the application it only reopens one archived for being quiet.
 export function setEmailApplicationLink(
   db: Db,
   userId: string,
   emailId: string,
   applicationId: string | null,
 ): boolean {
-  if (!getEmailForUser(db, userId, emailId)) return false;
+  const email = getEmailForUser(db, userId, emailId);
+  if (!email) return false;
   if (applicationId !== null) {
     const owned = db
       .select({ id: applications.id })
@@ -154,6 +195,7 @@ export function setEmailApplicationLink(
         createdAt: nowIso(),
       })
       .run();
+    reopenForEmail(db, userId, email, applicationId);
   }
   return true;
 }
@@ -834,6 +876,7 @@ export function applyThreadSignals(
     );
     const reopen = contact ? reopenChange(contact, row, false) : null;
     if (contact && (genuine || reopen) && !isBulkResend(db, userId, row, contact.id, signals.ownCommunicationIds)) {
+      if (contact.applicationId) reopenForEmail(db, userId, row, contact.applicationId);
       db.update(contacts)
         .set({
           ...reopen,
@@ -854,6 +897,7 @@ export function applyThreadSignals(
   const contact = threadContact(db, userId, row, signals.counterparty);
   if (!contact?.applicationId) return null;
   const applicationId = contact.applicationId;
+  reopenForEmail(db, userId, row, applicationId);
 
   return db.transaction((tx): AutomationActionResult => {
     // An earlier "create contact" already logged this email.
@@ -916,6 +960,7 @@ export function createContactFromEmail(
 ): AutomationActionResult | null {
   const row = getEmailForUser(db, userId, emailId);
   if (!row) return null;
+  reopenForEmail(db, userId, row, applicationId);
 
   const appRows = db
     .select()
@@ -1153,6 +1198,7 @@ export function updatePipelineFromEmail(
 ): AutomationActionResult | null {
   const row = getEmailForUser(db, userId, emailId);
   if (!row) return null;
+  reopenForEmail(db, userId, row, input.applicationId);
 
   const appRows = db
     .select()
@@ -1270,6 +1316,8 @@ export function updatePipelineFromEmail(
   const timestamp = nowIso();
   const updates: Partial<typeof applications.$inferInsert> = {
     status: targetStatus,
+    autoArchivedAt: null,
+    autoArchivedFrom: null,
     updatedAt: timestamp,
   };
   if (row.interviewDatetime && (targetStatus === 'interviewing' || targetStatus === 'final_round')) {
@@ -1825,6 +1873,8 @@ export function markReplySent(
       )
       .get();
     if (!app) return { status: 'no_application' };
+    // Your reply is activity. Same connection, so this is inside the transaction.
+    reopenAutoArchived(db, userId, app.id);
 
     // The contact on this application with the address the reply went to.
     // Failing that, the contact this email created or merged into (a
@@ -2303,6 +2353,8 @@ export function resolvePendingApproval(
   }
 
   if (!approval.applicationId) return null;
+  // You approved a stage for it, so it is not quiet any more.
+  reopenAutoArchived(db, userId, approval.applicationId);
 
   const app = db
     .select()
