@@ -101,6 +101,13 @@ describe('/api/auto-archive', () => {
       },
     );
 
+    it('Restore from a page that has not refreshed does not pull back a role that moved on', async () => {
+      await call('PUT', '/applications/a-applied', { status: 'interviewing' });
+      const res = await call('PUT', '/applications/a-applied', { status: 'applied', undo: true });
+      expect(res.body.status).toBe('interviewing');
+      expect(app('a-applied').status).toBe('interviewing');
+    });
+
     it('keeps the mark when the form is saved without a stage change', async () => {
       await call('PUT', '/applications/a-applied', { status: 'ghosted', notes: 'No answer' });
       expect(app('a-applied')).toMatchObject({ status: 'ghosted', autoArchivedFrom: 'applied', notes: 'No answer' });

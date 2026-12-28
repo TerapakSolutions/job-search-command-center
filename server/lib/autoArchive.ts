@@ -18,7 +18,7 @@ import {
 } from './emailApplicationMatcher.js';
 import { resolveEmployerCompany, resolveRoleTitle } from './emailAutomationMessages.js';
 import { isAutoArchived } from './emailPipelineAutomation.js';
-import { getUserEmailContext, inboundEmailBelongsToUser } from './inboundEmailService.js';
+import { emailAddressesIn, getUserEmailContext, inboundEmailBelongsToUser } from './inboundEmailService.js';
 
 /** Only stages where nobody is talking to you yet. Later ones are closed by hand. */
 const AUTO_ARCHIVE_STATUSES = new Set(['saved', 'applied']);
@@ -103,7 +103,6 @@ function rolesWithMail(db: Db, userId: string, roleIds: Set<string>, since: Date
     .all();
   for (const row of rows) {
     if (apps.length === 0) break;
-    if (NOT_ROLE_NEWS.has(row.classification ?? '')) continue;
     if (!inboundEmailBelongsToUser(row, userEmail, contactEmails, otherUserEmails)) continue;
     const linkedTo = links.get(row.id);
     if (linkedTo) {
@@ -111,6 +110,12 @@ function rolesWithMail(db: Db, userId: string, roleIds: Set<string>, since: Date
       continue;
     }
     const fromEmail = row.originalSenderEmail ?? row.fromEmail;
+    // Mail from a saved contact is contact, even when the label is wrong.
+    const sender = emailAddressesIn(fromEmail)[0];
+    for (const c of userContacts) {
+      if (sender && c.applicationId && c.email.trim().toLowerCase() === sender) found.add(c.applicationId);
+    }
+    if (NOT_ROLE_NEWS.has(row.classification ?? '')) continue;
     const subject = row.originalSubject ?? row.subject;
     const { companyName, positionTitle } = row;
     const company =

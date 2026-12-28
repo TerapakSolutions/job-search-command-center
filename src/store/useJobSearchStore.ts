@@ -208,6 +208,13 @@ const storeCreator = (
       applicationsApi
         .update(id, body)
         .then((saved) => {
+          // The server ignores an undo when the role has moved on since: show where it really is.
+          if (options?.undo && saved?.status && saved.status !== input.status) {
+            set((state) => ({
+              applications: state.applications.map((app) => (app.id === id ? saved : app)),
+            }));
+            return;
+          }
           // A move into Applied gets its date on the server (#170). Take it, or a later form save,
           // which sends the whole form, would clear it again.
           if (!saved?.dateApplied) return;

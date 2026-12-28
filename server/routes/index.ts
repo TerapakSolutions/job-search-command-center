@@ -116,7 +116,14 @@ export function applicationsRouter(db: Db) {
       }),
       ...appliedDateOnMove(body, timestamp),
       ...clearAutoArchiveOnMove(body),
-      ...(body.status !== undefined && { status: String(body.status) }),
+      ...(body.status !== undefined && {
+        // Undo only puts back a role that is still archived: from a page that has
+        // not refreshed, it must not pull a role that has moved on backward.
+        status:
+          body.undo === true
+            ? sql`CASE WHEN ${applications.status} = 'ghosted' THEN ${String(body.status)} ELSE ${applications.status} END`
+            : String(body.status),
+      }),
       ...(body.notes !== undefined && { notes: String(body.notes) }),
       ...(body.interviewDate !== undefined && {
         interviewDate: body.interviewDate ? String(body.interviewDate) : null,

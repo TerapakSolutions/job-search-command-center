@@ -74,6 +74,14 @@ it('lists only roles auto-archived in the last 7 days, and restores one', async 
   expect(screen.queryByText(/Auto-archived this week/)).toBeNull();
 });
 
+it('shows the real stage when the role moved on before Restore', async () => {
+  const listed = application('a-1', 'Acme Bank');
+  mockApiRequest.mockResolvedValue({ ...listed, status: 'interviewing', autoArchivedAt: null, autoArchivedFrom: null });
+  show([listed]);
+  await act(async () => void fireEvent.click(screen.getByText('Restore')));
+  expect(useJobSearchStore.getState().applications[0].status).toBe('interviewing');
+});
+
 it('brings the role back to the list when the restore is not saved', async () => {
   mockApiRequest.mockRejectedValue(new Error('down'));
   show([application('a-1', 'Acme Bank')]);

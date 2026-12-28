@@ -168,6 +168,16 @@ describe('mail that changed nothing on the role', () => {
     expect(quietIds()).toEqual(['elsewhere']);
   });
 
+  it.each(['Not Job Related', 'Already Submitted Elsewhere'])(
+    'counts mail from a saved contact even when it is labelled %s',
+    (classification) => {
+      seedApp();
+      seedContact();
+      mail({ classification, fromEmail: 'Lena Ortiz <Lena.Ortiz@borealis.example>', companyName: null, positionTitle: null });
+      expect(quietIds()).toEqual([]);
+    },
+  );
+
   it('counts a booking that names only the contact, whatever else its company resembles', () => {
     seedApp();
     seedContact();

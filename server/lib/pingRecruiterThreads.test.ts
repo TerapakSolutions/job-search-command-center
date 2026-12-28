@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import { and, eq } from 'drizzle-orm';
-import { communications, contacts } from '../db/schema.js';
-import { createContactFromEmail } from './emailAutomationService.js';
+import { applications, communications, contacts } from '../db/schema.js';
+import { applyThreadSignals, createContactFromEmail } from './emailAutomationService.js';
 import { persistForwardMetadata } from './emailClassificationService.js';
 import { createTestDb, seedApplication, seedInboundEmail, seedTestUser } from './testDb.js';
 import {
@@ -81,6 +81,28 @@ describe('AC2: a forward whose inner sender is you is your follow-up', () => {
     // A follow-up is not a decline, though the quoted recruiter text says "not interested".
     expect(recruiter.declineDetectedAt).toBeNull();
   });
+});
+
+it('your own forwarded follow-up reopens a role archived for being quiet', () => {
+  const ctx = setup();
+  ingest(ctx, { id: 'tp-in', subject: 'FW: Platform Engineer - Acme Bank', textBody: tpInbound, receivedAt: '2026-10-26T17:58:00.000Z' });
+  ctx.db
+    .update(applications)
+    .set({ status: 'ghosted', autoArchivedAt: '2026-11-08T00:00:00.000Z', autoArchivedFrom: 'applied' })
+    .run();
+  const subject = 'FW: RE: Platform Engineer - Acme Bank';
+  seedInboundEmail(ctx.db, {
+    id: 'tp-out',
+    fromEmail: SEEKER,
+    toEmail: 'inbox@app.example',
+    subject,
+    receivedAt: '2026-11-10T16:20:00.000Z',
+    payload: JSON.stringify({ TextBody: tpFollowUpForward, FromName: SEEKER_NAME }),
+    classification: 'Other',
+  });
+  persistForwardMetadata(ctx.db, 'tp-out', { subject, fromEmail: SEEKER, fromName: SEEKER_NAME, textBody: tpFollowUpForward });
+  applyThreadSignals(ctx.db, ctx.userId, 'tp-out');
+  expect(ctx.db.select().from(applications).get()).toMatchObject({ status: 'applied', autoArchivedAt: null });
 });
 
 describe('AC1 + fixture A: "I followed up" survives a re-run of an older email', () => {

@@ -50,17 +50,22 @@ export function autoArchiveRouter(db: Db): Router {
       return;
     }
     const userId = req.userId!;
-    const result = db
-      .update(users)
-      .set({ autoArchiveDays: days, updatedAt: new Date().toISOString() })
-      .where(eq(users.id, userId))
-      .run();
-    if (result.changes === 0) {
+    // Together, so an archive that fails does not leave the setting on.
+    const archived = db.transaction((tx) => {
+      const result = tx
+        .update(users)
+        .set({ autoArchiveDays: days, updatedAt: new Date().toISOString() })
+        .where(eq(users.id, userId))
+        .run();
+      if (result.changes === 0) return null;
+      return days === null ? 0 : autoArchiveForUser(db, userId, days);
+    });
+    if (archived === null) {
       // A valid session for a deleted user: nothing was saved, so don't say it was.
       res.status(401).json({ error: 'Unauthorized' });
       return;
     }
-    res.json({ days, archived: days === null ? 0 : autoArchiveForUser(db, userId, days) });
+    res.json({ days, archived });
   });
 
   return router;
