@@ -124,7 +124,7 @@ describe('Contact next actions: archive a dead application', () => {
     await click('Undo');
 
     expect(statusOf('app-1')).toBe('interviewing');
-    expect(writes()[1]).toEqual(['/applications/app-1', 'PUT', { status: 'interviewing' }]);
+    expect(writes()[1]).toEqual(['/applications/app-1', 'PUT', { status: 'interviewing', undo: true }]);
     expect(section().getByText('Lena Ortiz')).not.toBeNull();
     expect(section().queryByRole('button', { name: 'Undo' })).toBeNull();
   });

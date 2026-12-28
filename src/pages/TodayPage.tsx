@@ -53,6 +53,7 @@ export default function TodayPage() {
   const interviews = useJobSearchStore((s) => s.interviews);
   const refreshData = useJobSearchStore((s) => s.refreshData);
   const moveApplication = useJobSearchStore((s) => s.moveApplication);
+  const undoArchive = useJobSearchStore((s) => s.undoArchive);
   // The application as it was before the last Archive click below, for Undo.
   const [lastArchived, setLastArchived] = useState<Application | null>(null);
   const demoMode = isDemoMode();
@@ -336,18 +337,21 @@ export default function TodayPage() {
           <FiClock className="text-amber-500" />
           Contact next actions ({contactNextActions.length})
         </h3>
+        {/* Always present, so screen readers announce the text when it appears. */}
+        <div role="status">
         {undoable && (
-          <p role="status" className="text-sm text-gray-600 mb-3">
+          <p className="text-sm text-gray-600 mb-3">
             Archived {undoable.company} — {undoable.roleTitle}.{' '}
             <button
               type="button"
-              onClick={() => moveApplication(undoable.id, undoable.status)}
+              onClick={() => undoArchive(undoable.id, undoable.status)}
               className="text-blue-600 hover:underline"
             >
               Undo
             </button>
           </p>
         )}
+        </div>
         {contactNextActions.length === 0 ? (
           <p className="text-sm text-gray-500 bg-white border rounded-lg p-4">
             No contact follow-ups logged.

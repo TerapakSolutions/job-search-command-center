@@ -31,9 +31,15 @@ interface JobSearchState {
   initialize: () => Promise<void>;
   refreshData: () => Promise<void>;
   addApplication: (input: ApplicationInput) => Application;
-  updateApplication: (id: string, input: Partial<ApplicationInput>) => void;
+  updateApplication: (
+    id: string,
+    input: Partial<ApplicationInput>,
+    options?: { undo?: boolean },
+  ) => void;
   deleteApplication: (id: string) => void;
   moveApplication: (id: string, status: Application['status']) => void;
+  /** Undo an archive: back to the stage it was in, without counting as a new move into it. */
+  undoArchive: (id: string, status: Application['status']) => void;
   addContact: (input: ContactInput) => Contact;
   updateContact: (id: string, input: Partial<ContactInput>) => void;
   deleteContact: (id: string) => void;
@@ -166,7 +172,8 @@ const storeCreator = (
     return optimistic;
   },
 
-  updateApplication: (id, input) => {
+  updateApplication: (id, input, options) => {
+    const body = options?.undo ? { ...input, undo: true } : input;
     const previous = get().applications.find((app) => app.id === id);
     set((state) => ({
       applications: state.applications.map((app) =>
@@ -175,7 +182,7 @@ const storeCreator = (
     }));
     if (!isDemoMode()) {
       applicationsApi
-        .update(id, input)
+        .update(id, body)
         .then((saved) => {
           // A move into Applied gets its date on the server (#170). Take it, or a later form save,
           // which sends the whole form, would clear it again.
@@ -224,6 +231,10 @@ const storeCreator = (
 
   moveApplication: (id, status) => {
     get().updateApplication(id, { status });
+  },
+
+  undoArchive: (id, status) => {
+    get().updateApplication(id, { status }, { undo: true });
   },
 
   addContact: (input) => {
