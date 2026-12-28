@@ -28,13 +28,14 @@ function optionalText(value: unknown): string | null {
  * Moving a role INTO Applied saves that day (Pacific) as its applied date, when it has none (#170).
  * The CASE reads the row before the update: on a move, a date already stored is kept; a role that
  * was already Applied gets the body's dateApplied as before, so editing an undated Applied role never
- * invents a date. Applies only when the request names Applied and gives no date.
+ * invents a date. Applies only when the request names Applied and gives no date, and never when the
+ * request undoes an archive: that puts the role back, it is not a new application.
  */
 export function appliedDateOnMove(
   body: Record<string, unknown>,
   timestamp: string,
 ): { dateApplied?: SQL } {
-  if (body.status !== 'applied' || body.dateApplied) return {};
+  if (body.status !== 'applied' || body.dateApplied || body.undo === true) return {};
   const otherwise = body.dateApplied === undefined ? sql`${applications.dateApplied}` : sql`NULL`;
   return {
     dateApplied: sql`CASE WHEN ${applications.status} <> 'applied' THEN coalesce(${applications.dateApplied}, ${pacificDay(new Date(timestamp))}) ELSE ${otherwise} END`,

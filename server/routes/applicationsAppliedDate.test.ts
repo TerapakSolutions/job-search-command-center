@@ -107,6 +107,18 @@ describe('applications: moving a card into Applied saves the applied date (#170)
     ).resolves.toBe('2026-12-01');
   });
 
+  it('invents no date when an undated Applied role is archived and that is undone', async () => {
+    await expect(
+      scenario({ status: 'ghosted' }, { status: 'applied', undo: true }),
+    ).resolves.toBeNull();
+    // A stored date survives the undo.
+    await expect(
+      scenario({ status: 'ghosted', dateApplied: '2026-11-02' }, { status: 'applied', undo: true }),
+    ).resolves.toBe('2026-11-02');
+    // Reopening it as Applied by hand is still a move.
+    await expect(scenario({ status: 'ghosted' }, { status: 'applied' })).resolves.toBe(PACIFIC_DAY);
+  });
+
   it('saves no applied date for a move to a later stage', async () => {
     await expect(scenario({ status: 'saved' }, { status: 'recruiter_screen' })).resolves.toBeNull();
   });
