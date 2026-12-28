@@ -30,6 +30,7 @@ import { FOLLOW_UP_AFTER_DAYS, followUpFor, type FollowUp } from '../lib/nextAct
 import DonationCard from '../components/DonationCard';
 import DailyBriefingPanel from '../components/DailyBriefingPanel';
 import AutomationDashboardPanel from '../components/AutomationDashboardPanel';
+import AutoArchivedPanel from '../components/AutoArchivedPanel';
 import GoalsProgressPanel from '../components/GoalsProgressPanel';
 import MilestoneCelebration from '../components/MilestoneCelebration';
 import QuickStartPanel from '../components/QuickStartPanel';
@@ -409,6 +410,8 @@ export default function TodayPage() {
           </ul>
         )}
       </section>
+
+      <AutoArchivedPanel />
 
       <DailyBriefingPanel />
 

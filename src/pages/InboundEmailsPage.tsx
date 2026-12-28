@@ -1118,7 +1118,11 @@ export default function InboundEmailsPage() {
                             applications={applications}
                             linkedApplicationId={automation.matches.linkedApplicationId ?? null}
                             disabled={demoMode}
-                            onChanged={() => void loadAutomation(detail.id)}
+                            onChanged={() => {
+                              void loadAutomation(detail.id);
+                              // Linking can reopen an auto-archived application.
+                              void refreshStoreData();
+                            }}
                           />
                         )}
                         {automation.matches.matches.length > 0 ? (

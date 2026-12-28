@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { communications, contacts, emailApplicationLinks, emailAutomationAuditLog } from '../db/schema.js';
+import { applications, communications, contacts, emailApplicationLinks, emailAutomationAuditLog } from '../db/schema.js';
 import {
   markReplySent,
   recordEmailAutomationAudit,
@@ -65,6 +65,15 @@ const input = (draftAuditLogId: string, to: string | null = 'Nick Tamberlin <nic
 });
 
 describe('markReplySent', () => {
+  it('reopens a role archived for being quiet', () => {
+    const { db, userId, emailId, draftId } = setup();
+    db.update(applications)
+      .set({ status: 'ghosted', autoArchivedAt: '2026-11-18T00:00:00.000Z', autoArchivedFrom: 'applied' })
+      .run();
+    markReplySent(db, userId, emailId, input(draftId), NOW);
+    expect(db.select().from(applications).get()).toMatchObject({ status: 'applied', autoArchivedAt: null });
+  });
+
   it('logs an outbound email on the linked application and restarts the follow-up clock', () => {
     const { db, userId, appId, emailId, contactId, draftId } = setup();
 

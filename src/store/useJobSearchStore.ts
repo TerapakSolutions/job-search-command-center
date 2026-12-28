@@ -68,6 +68,15 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
+/** The server reopens an auto-archived role when you log a message on it; show the same here. */
+function reopenedByActivity(applications: Application[], applicationId: string): Application[] {
+  return applications.map((app) =>
+    app.id === applicationId && app.status === 'ghosted' && app.autoArchivedFrom
+      ? { ...app, status: app.autoArchivedFrom, autoArchivedAt: null, autoArchivedFrom: null, updatedAt: nowIso() }
+      : app,
+  );
+}
+
 const storeCreator = (
   set: (
     partial:
@@ -173,17 +182,39 @@ const storeCreator = (
   },
 
   updateApplication: (id, input, options) => {
-    const body = options?.undo ? { ...input, undo: true } : input;
     const previous = get().applications.find((app) => app.id === id);
+    const archivedByYou = input.status === 'ghosted' && previous?.status !== 'ghosted';
+    const body = {
+      ...input,
+      ...(options?.undo && { undo: true }),
+      // Your archive wins if the quiet-days rule archived it since this page loaded.
+      ...(archivedByYou && { archivedByYou: true }),
+    };
     set((state) => ({
       applications: state.applications.map((app) =>
-        app.id === id ? { ...app, ...input, updatedAt: nowIso() } : app,
+        app.id === id
+          ? {
+              ...app,
+              ...input,
+              // A stage change ends an auto-archive, as on the server.
+              ...(input.status !== undefined &&
+                input.status !== app.status && { autoArchivedAt: null, autoArchivedFrom: null }),
+              updatedAt: nowIso(),
+            }
+          : app,
       ),
     }));
     if (!isDemoMode()) {
       applicationsApi
         .update(id, body)
         .then((saved) => {
+          // The server ignores an undo when the role has moved on since: show where it really is.
+          if (options?.undo && saved?.status && saved.status !== input.status) {
+            set((state) => ({
+              applications: state.applications.map((app) => (app.id === id ? saved : app)),
+            }));
+            return;
+          }
           // A move into Applied gets its date on the server (#170). Take it, or a later form save,
           // which sends the whole form, would clear it again.
           if (!saved?.dateApplied) return;
@@ -332,6 +363,7 @@ const storeCreator = (
       })
       .then(() => {
         if (get().error === FOLLOW_UP_SAVE_FAILED) set({ error: null });
+        set((state) => ({ applications: reopenedByActivity(state.applications, contact.applicationId!) }));
         if (lastContactDate) get().updateContact(contactId, { lastContactDate });
         return true;
       })
@@ -371,6 +403,7 @@ const storeCreator = (
         .then(
           () => {
             if (get().error === REPLY_SAVE_FAILED) set({ error: null });
+            set((state) => ({ applications: reopenedByActivity(state.applications, contact.applicationId!) }));
           },
           () => {
             // A failure the server reports saved nothing (it stores the

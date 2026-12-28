@@ -50,7 +50,10 @@ it('0018_ai_spend_daily adds a table and changes no existing rows', () => {
 
     migrate(db, { migrationsFolder: MIGRATIONS });
     expect(hasTable()).toBe(1);
-    expect(sqlite.prepare(`SELECT * FROM users`).all()).toEqual(usersBefore);
+    // auto_archive_days comes from 0021, which this run also applies.
+    expect(sqlite.prepare(`SELECT * FROM users`).all()).toEqual(
+      (usersBefore as Array<Record<string, unknown>>).map((r) => ({ ...r, auto_archive_days: null })),
+    );
     expect(sqlite.prepare(`SELECT * FROM feedback`).all()).toEqual(feedbackBefore);
     expect(sqlite.prepare(`SELECT COUNT(*) AS n FROM ai_spend_daily`).get()).toEqual({ n: 0 });
     sqlite.close();

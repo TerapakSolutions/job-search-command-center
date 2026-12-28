@@ -7,6 +7,7 @@ import {
   MATCH_CONFIDENCE_THRESHOLD,
 } from './emailAutomationTypes.js';
 import { isUnknownRole } from './emailAutomationMessages.js';
+import { isAutoArchived } from './emailPipelineAutomation.js';
 
 function normalize(value: string | null | undefined): string {
   return (value ?? '')
@@ -119,8 +120,16 @@ export interface MatchEmailInput {
 
 // Emails that book or request a meeting with a recruiter you already know.
 const BOOKING_CLASSIFICATIONS = new Set(['Scheduling', 'Interview Request']);
+/** A booking is matched against all roles at once, so it needs the full list. */
+export function isBookingClassification(classification: string | null | undefined): boolean {
+  return BOOKING_CLASSIFICATIONS.has(classification ?? '');
+}
 const BOOKING_MATCH_CONFIDENCE = 75;
 const CLOSED_STATUSES = new Set(['rejected', 'ghosted']);
+// A role archived only for being quiet still counts as open: an email reopens it.
+function isClosed(app: typeof applications.$inferSelect): boolean {
+  return CLOSED_STATUSES.has(app.status) && !isAutoArchived(app);
+}
 // An Application Confirmation announces a NEW application: it can only join an
 // existing one that is still open and whose role is the same. Titles that share
 // one weak word ("Senior ...") score about 4; spelling variants of one title
@@ -143,7 +152,7 @@ function matchBookingByContact(
   apps: Array<typeof applications.$inferSelect>,
   userContacts: Array<typeof contacts.$inferSelect>,
 ): ApplicationMatch | null {
-  if (!BOOKING_CLASSIFICATIONS.has(input.classification ?? '')) return null;
+  if (!isBookingClassification(input.classification)) return null;
   // A recruiter "name" that is an address is the no-reply sender again.
   const recruiter = input.recruiterName?.includes('@') ? '' : normalize(input.recruiterName);
   const subject = ` ${normalize(input.subject)} `;
@@ -153,7 +162,7 @@ function matchBookingByContact(
     input.positionTitle && !isUnknownRole(input.positionTitle) ? input.positionTitle : null;
   const openApps = new Map(
     apps
-      .filter((app) => !CLOSED_STATUSES.has(app.status))
+      .filter((app) => !isClosed(app))
       .filter((app) => !namedRole || roleMatchScore(namedRole, app.roleTitle) > 0)
       .map((app) => [app.id, app]),
   );
@@ -186,22 +195,25 @@ function matchBookingByContact(
   };
 }
 
+export interface MatchData {
+  apps: Array<typeof applications.$inferSelect>;
+  userContacts: Array<typeof contacts.$inferSelect>;
+}
+
+/** What every match reads. Load it once when matching many emails. */
+export function loadMatchData(db: Db, userId: string): MatchData {
+  return {
+    apps: db.select().from(applications).where(eq(applications.userId, userId)).all(),
+    userContacts: db.select().from(contacts).where(eq(contacts.userId, userId)).all(),
+  };
+}
+
 export function matchEmailToApplications(
   db: Db,
   userId: string,
   input: MatchEmailInput,
+  { apps, userContacts }: MatchData = loadMatchData(db, userId),
 ): ApplicationMatchResult {
-  const apps = db
-    .select()
-    .from(applications)
-    .where(eq(applications.userId, userId))
-    .all();
-
-  const userContacts = db
-    .select()
-    .from(contacts)
-    .where(eq(contacts.userId, userId))
-    .all();
 
   // A manual link wins. It is resolved against this user's applications only,
   // so a link can never surface another user's application.
@@ -251,7 +263,7 @@ export function matchEmailToApplications(
     }
 
     if (isNewApplicationClassification(input.classification)) {
-      if (CLOSED_STATUSES.has(app.status)) continue;
+      if (isClosed(app)) continue;
       if (
         !isUnknownRole(input.positionTitle) &&
         !isUnknownRole(app.roleTitle) &&
@@ -409,7 +421,7 @@ export function findDuplicateApplication(
   const normalizedCompany = normalize(companyName);
   for (const app of apps) {
     // A confirmation is a new application: a closed one is not its duplicate.
-    if (isNewApplicationClassification(options.classification) && CLOSED_STATUSES.has(app.status)) {
+    if (isNewApplicationClassification(options.classification) && isClosed(app)) {
       continue;
     }
     const companyScore = companyMatchScore(companyName, app.company);

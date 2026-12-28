@@ -18,6 +18,7 @@ export interface PipelineRoleRow {
   interviewDate: string | null;
   createdAt: string;
   updatedAt: string;
+  autoArchivedFrom?: string | null;
 }
 
 export interface ResponseRate {
@@ -75,7 +76,13 @@ export function pipelineNumbers(
   const interviewed = new Set(interviews.map((interview) => interview.applicationId));
   const reachedScreen = (role: PipelineRoleRow) =>
     SCREEN_OR_LATER.has(role.status) || interviewed.has(role.id) || savedDay(role.interviewDate) !== undefined;
-  const pastSaved = roles.filter((role) => KNOWN_STAGES.has(role.status) && role.status !== 'saved');
+  // A Saved role archived only for being quiet was never applied to.
+  const pastSaved = roles.filter(
+    (role) =>
+      KNOWN_STAGES.has(role.status) &&
+      role.status !== 'saved' &&
+      !(role.status === 'ghosted' && role.autoArchivedFrom === 'saved'),
+  );
   // A role made from a recruiter's email starts at a later stage with no applied date. Counting it as
   // an application that got a response would push the rate above the true one.
   const notKnownApplied = (role: PipelineRoleRow) => reachedScreen(role) && !savedDay(role.dateApplied);

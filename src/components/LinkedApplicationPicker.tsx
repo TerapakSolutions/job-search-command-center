@@ -17,7 +17,7 @@ interface LinkedApplicationPickerProps {
 
 // Lets the user tie an email to any of their applications when automatic
 // matching misses it (for example, the recruiter renamed the role). Linking
-// changes nothing on the application by itself.
+// only reopens an application archived for being quiet.
 export default function LinkedApplicationPicker({
   emailId,
   applications,

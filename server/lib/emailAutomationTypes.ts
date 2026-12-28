@@ -19,6 +19,7 @@ export const AUTOMATION_ACTION_TYPES = [
   'update_pipeline',
   'draft_reply',
   'record_communication',
+  'reopen_application',
   'run_automation',
   'auto_process',
   'reanalyze',

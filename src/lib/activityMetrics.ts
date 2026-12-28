@@ -27,6 +27,12 @@ const APPLIED_STATUSES = new Set([
   'ghosted',
 ]);
 
+// A Saved role archived for being quiet was never applied to (as on the server).
+function countsAsApplied(app: Application): boolean {
+  if (app.status === 'ghosted' && app.autoArchivedFrom === 'saved') return false;
+  return APPLIED_STATUSES.has(app.status);
+}
+
 function startOfDay(date: Date): Date {
   const result = new Date(date);
   result.setHours(0, 0, 0, 0);
@@ -46,7 +52,7 @@ function parseDate(value: string | null | undefined): Date | null {
 function getApplicationDate(app: Application): Date | null {
   const applied = parseDate(app.dateApplied);
   if (applied) return applied;
-  if (APPLIED_STATUSES.has(app.status)) {
+  if (countsAsApplied(app)) {
     return parseDate(app.createdAt);
   }
   return null;

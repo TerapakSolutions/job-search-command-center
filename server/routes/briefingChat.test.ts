@@ -1,7 +1,8 @@
 /** @jest-environment node */
 import http from 'node:http';
+import { eq } from 'drizzle-orm';
 import { createApp } from '../app.js';
-import { communications, dailyBriefings, interviews } from '../db/schema.js';
+import { applications, communications, dailyBriefings, interviews } from '../db/schema.js';
 import { chatSpendKey, chatTurnsKey, getAiSpendLedger, marketSpendKey, marketTurnsKey, pacificDay, registerAiSpendLedger } from '../lib/aiSpend.js';
 import { CHAT_SLOT_WAIT_MS, generateLlmCompletion } from '../lib/llmClient.js';
 import { parseChatReply } from '../lib/briefingChat.js';
@@ -313,6 +314,17 @@ describe('which brief, and what is sent', () => {
       appliedIn4WeeksBefore: { rolesInRate: 1 },
     });
     expect(sentPrompt().user).not.toContain('CLOSED-CO'); // counted, not named
+  });
+
+  it('does not count a Saved role archived for being quiet as applied to', async () => {
+    seedApplication(db, 'owner', { id: 'a-1', status: 'applied', dateApplied: '2026-12-10' });
+    seedApplication(db, 'owner', { id: 'a-2', status: 'ghosted' });
+    db.update(applications)
+      .set({ autoArchivedAt: '2026-12-11T00:00:00.000Z', autoArchivedFrom: 'saved' })
+      .where(eq(applications.id, 'a-2'))
+      .run();
+    await ask();
+    expect(JSON.parse(sentPrompt().user).data.pipelineNumbers.responseRate.rolesInRate).toBe(1);
   });
 });
 

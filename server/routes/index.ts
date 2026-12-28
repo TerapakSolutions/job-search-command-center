@@ -11,6 +11,7 @@ import {
 import { Router } from 'express';
 import { createCrudRouter } from '../lib/crudRouter.js';
 import { pacificDay } from '../lib/aiSpend.js';
+import { reopenAutoArchived } from '../lib/autoArchive.js';
 import { followedUpAtByContact, recordLoggedReply } from '../lib/followUpState.js';
 
 const PAY_PERIODS = new Set(['year', 'hour']);
@@ -29,7 +30,8 @@ function optionalText(value: unknown): string | null {
  * The CASE reads the row before the update: on a move, a date already stored is kept; a role that
  * was already Applied gets the body's dateApplied as before, so editing an undated Applied role never
  * invents a date. Applies only when the request names Applied and gives no date, and never when the
- * request undoes an archive: that puts the role back, it is not a new application.
+ * request undoes an archive: that puts the role back, it is not a new application. Nor when the
+ * quiet-days rule archived it from Applied and it goes back there.
  */
 export function appliedDateOnMove(
   body: Record<string, unknown>,
@@ -38,7 +40,22 @@ export function appliedDateOnMove(
   if (body.status !== 'applied' || body.dateApplied || body.undo === true) return {};
   const otherwise = body.dateApplied === undefined ? sql`${applications.dateApplied}` : sql`NULL`;
   return {
-    dateApplied: sql`CASE WHEN ${applications.status} <> 'applied' THEN coalesce(${applications.dateApplied}, ${pacificDay(new Date(timestamp))}) ELSE ${otherwise} END`,
+    dateApplied: sql`CASE WHEN ${applications.status} = 'ghosted' AND ${applications.autoArchivedFrom} = 'applied' THEN ${applications.dateApplied} WHEN ${applications.status} <> 'applied' THEN coalesce(${applications.dateApplied}, ${pacificDay(new Date(timestamp))}) ELSE ${otherwise} END`,
+  };
+}
+
+/**
+ * A stage change ends an auto-archive, so a role you later archive yourself is never reopened by an
+ * email. Saving the form without changing the stage keeps it (the form always sends the status).
+ * `archivedByYou` covers a tab still showing the old stage when the quiet-days rule got there first.
+ */
+function clearAutoArchiveOnMove(body: Record<string, unknown>) {
+  if (body.status === undefined) return {};
+  if (body.archivedByYou === true) return { autoArchivedAt: null, autoArchivedFrom: null };
+  const status = String(body.status);
+  return {
+    autoArchivedAt: sql`CASE WHEN ${applications.status} <> ${status} THEN NULL ELSE ${applications.autoArchivedAt} END`,
+    autoArchivedFrom: sql`CASE WHEN ${applications.status} <> ${status} THEN NULL ELSE ${applications.autoArchivedFrom} END`,
   };
 }
 
@@ -65,6 +82,8 @@ export function applicationsRouter(db: Db) {
       status: String(body.status ?? 'saved'),
       notes: String(body.notes ?? ''),
       interviewDate: body.interviewDate ? String(body.interviewDate) : null,
+      autoArchivedAt: null as string | null,
+      autoArchivedFrom: null as string | null,
       createdAt: timestamp,
       updatedAt: timestamp,
     }),
@@ -96,7 +115,15 @@ export function applicationsRouter(db: Db) {
         dateApplied: body.dateApplied ? String(body.dateApplied) : null,
       }),
       ...appliedDateOnMove(body, timestamp),
-      ...(body.status !== undefined && { status: String(body.status) }),
+      ...clearAutoArchiveOnMove(body),
+      ...(body.status !== undefined && {
+        // Undo only puts back a role that is still archived: from a page that has
+        // not refreshed, it must not pull a role that has moved on backward.
+        status:
+          body.undo === true
+            ? sql`CASE WHEN ${applications.status} = 'ghosted' THEN ${String(body.status)} ELSE ${applications.status} END`
+            : String(body.status),
+      }),
       ...(body.notes !== undefined && { notes: String(body.notes) }),
       ...(body.interviewDate !== undefined && {
         interviewDate: body.interviewDate ? String(body.interviewDate) : null,
@@ -190,8 +217,10 @@ export function communicationsRouter(db: Db) {
     table: communications,
     idCol: communications.id,
     userIdCol: communications.userId,
-    // A reply you log yourself counts as their reply (see followUpState).
+    // A reply you log yourself counts as their reply (see followUpState). Any
+    // message you log is activity, so it reopens a role archived for being quiet.
     afterCreate: (row, userId) => {
+      reopenAutoArchived(db, userId, String(row.applicationId));
       if (row.direction === 'inbound' && typeof row.contactId === 'string') {
         recordLoggedReply(db, userId, row.contactId, String(row.occurredAt));
       }
@@ -233,6 +262,9 @@ export function followUpTasksRouter(db: Db) {
     table: followUpTasks,
     idCol: followUpTasks.id,
     userIdCol: followUpTasks.userId,
+    afterCreate: (row, userId) => {
+      reopenAutoArchived(db, userId, String(row.applicationId));
+    },
     buildCreate: (body, id, timestamp) => ({
       id,
       applicationId: String(body.applicationId ?? ''),
@@ -272,6 +304,9 @@ export function interviewsRouter(db: Db) {
     table: interviews,
     idCol: interviews.id,
     userIdCol: interviews.userId,
+    afterCreate: (row, userId) => {
+      reopenAutoArchived(db, userId, String(row.applicationId));
+    },
     buildCreate: (body, id, timestamp) => ({
       id,
       applicationId: String(body.applicationId ?? ''),

@@ -8,6 +8,7 @@ import {
   hasCompletedAutomationAction,
   queueProcessingApproval,
   recordEmailAutomationAudit,
+  reopenForEmail,
   updatePipelineFromEmail,
   upsertInterviewFromEmail,
 } from './emailAutomationService.js';
@@ -233,7 +234,15 @@ export function applySafeAutomationRules(
     };
   }
 
-  const analysis = analyzeEmailAutomation(db, userId, emailId);
+  let analysis = analyzeEmailAutomation(db, userId, emailId);
+  // First, so every rule below sees the role at its real stage. An email that fits
+  // two roles does not reopen one by itself: only an action taken on a role does.
+  const aboutId = analysis?.matches.requiresManualSelection
+    ? null
+    : (analysis?.matches.bestMatch?.applicationId ?? analysis?.duplicateApplicationId);
+  if (aboutId && reopenForEmail(db, userId, row, aboutId)) {
+    analysis = analyzeEmailAutomation(db, userId, emailId);
+  }
   if (!analysis) {
     return {
       results: [],

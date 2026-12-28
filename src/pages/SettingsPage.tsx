@@ -3,6 +3,7 @@ import { useJobSearchStore } from '../store/useJobSearchStore';
 import AiAssistPlaceholder from '../components/AiAssistPlaceholder';
 import JobSearchGoalsSettings from '../components/JobSearchGoalsSettings';
 import FollowUpSettings from '../components/FollowUpSettings';
+import AutoArchiveSettings from '../components/AutoArchiveSettings';
 import DonationCard from '../components/DonationCard';
 
 export default function SettingsPage() {
@@ -58,6 +59,9 @@ export default function SettingsPage() {
       <JobSearchGoalsSettings />
 
       <FollowUpSettings />
+
+      {/* Runs on the server, so demo mode has nothing to turn on. */}
+      {persistenceMode === 'api' && <AutoArchiveSettings />}
 
       <DonationCard />
 

@@ -82,6 +82,7 @@ export interface ApplicationActivityInput {
   dateApplied: string | null;
   createdAt: string;
   status: string;
+  autoArchivedFrom?: string | null;
 }
 
 export interface OutcomeMetricInput {
@@ -111,6 +112,12 @@ const APPLIED_STATUSES = new Set([
   'ghosted',
 ]);
 
+// A Saved role archived for being quiet was never applied to.
+function countsAsApplied(app: ApplicationActivityInput): boolean {
+  if (app.status === 'ghosted' && app.autoArchivedFrom === 'saved') return false;
+  return APPLIED_STATUSES.has(app.status);
+}
+
 function startOfDay(date: Date): Date {
   const result = new Date(date);
   result.setHours(0, 0, 0, 0);
@@ -130,7 +137,7 @@ function parseDate(value: string | null | undefined): Date | null {
 function getApplicationDate(app: ApplicationActivityInput): Date | null {
   const applied = parseDate(app.dateApplied);
   if (applied) return applied;
-  if (APPLIED_STATUSES.has(app.status)) {
+  if (countsAsApplied(app)) {
     return parseDate(app.createdAt);
   }
   return null;
@@ -484,7 +491,7 @@ export function computeProductivityInsights(
         ) / 10
       : null;
 
-  const appliedCount = apps.filter((a) => APPLIED_STATUSES.has(a.status)).length;
+  const appliedCount = apps.filter(countsAsApplied).length;
   const withResponse = outcomes.filter((o) => o.hadRecruiterResponse).length;
   const withInterview = outcomes.filter((o) => o.hadInterview).length;
   const withOffer = outcomes.filter((o) => o.receivedOffer).length;
