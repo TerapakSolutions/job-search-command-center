@@ -128,7 +128,7 @@ const NEVER_REOPENS = new Set(['Not Job Related', 'Already Submitted Elsewhere']
  * from before the archive does not. The day's grace covers mail that arrived
  * just before the archive and was not classified yet, so nothing tied it to the
  * role. Forwarding an old email counts as new: you just sent it in. Linking one by
- * hand (linkedByYou) always reopens: you said it is about this role.
+ * hand, or acting on it (byYou), always reopens: you said it is about this role.
  */
 export function reopenForEmail(
   db: Db,
@@ -138,16 +138,16 @@ export function reopenForEmail(
     'id' | 'receivedAt' | 'classification' | 'classificationConfidence'
   >,
   applicationId: string,
-  linkedByYou = false,
+  byYou = false,
 ): boolean {
-  if (!linkedByYou && NEVER_REOPENS.has(email.classification ?? '')) return false;
+  if (!byYou && NEVER_REOPENS.has(email.classification ?? '')) return false;
   const app = db
     .select()
     .from(applications)
     .where(and(eq(applications.id, applicationId), eq(applications.userId, userId)))
     .get();
   if (!app || !isAutoArchived(app)) return false;
-  if (!linkedByYou && !(Date.parse(email.receivedAt) > Date.parse(app.autoArchivedAt!) - DAY_MS)) return false;
+  if (!byYou && !(Date.parse(email.receivedAt) > Date.parse(app.autoArchivedAt!) - DAY_MS)) return false;
   if (!reopenAutoArchived(db, userId, applicationId)) return false;
   recordAuditLog(db, {
     userId,
@@ -158,6 +158,17 @@ export function reopenForEmail(
     resultingChanges: { applicationId, status: app.autoArchivedFrom },
   });
   return true;
+}
+
+/** You chose an action on this email for this role, so it reopens however old the email is. */
+export function reopenForYourAction(
+  db: Db,
+  userId: string,
+  emailId: string,
+  applicationId: string,
+): boolean {
+  const email = getEmailForUser(db, userId, emailId);
+  return email !== null && reopenForEmail(db, userId, email, applicationId, true);
 }
 
 // Link an inbound email to one of the user's applications, replacing any
@@ -2015,6 +2026,7 @@ export function runEmailAutomation(
       }
     }
   } else if (applicationId) {
+    reopenForYourAction(db, userId, emailId, applicationId);
     const contactResult = createContactFromEmail(db, userId, emailId, applicationId);
     if (contactResult) results.push(contactResult);
 
@@ -2257,6 +2269,9 @@ export function resolvePendingApproval(
     };
   }
 
+  // You approved an action on this role, so it is not quiet any more.
+  if (approval.applicationId) reopenAutoArchived(db, userId, approval.applicationId);
+
   if (approval.approvalType === 'create_application_suggestion') {
     const createResult = createApplicationFromEmail(db, userId, approval.inboundEmailId, {
       allowMissingRole: true,
@@ -2357,8 +2372,6 @@ export function resolvePendingApproval(
   }
 
   if (!approval.applicationId) return null;
-  // You approved a stage for it, so it is not quiet any more.
-  reopenAutoArchived(db, userId, approval.applicationId);
 
   const app = db
     .select()

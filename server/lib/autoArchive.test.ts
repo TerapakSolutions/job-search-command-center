@@ -6,6 +6,7 @@ import { autoArchiveForUser, quietApplications, reopenAutoArchived, runAutoArchi
 import {
   applyThreadSignals,
   resolvePendingApproval,
+  runEmailAutomation,
   setEmailApplicationLink,
   updatePipelineFromEmail,
 } from './emailAutomationService.js';
@@ -167,6 +168,28 @@ describe('mail that changed nothing on the role', () => {
     expect(quietIds()).toEqual(['elsewhere']);
   });
 
+  it('counts a booking that names only the contact, whatever else its company resembles', () => {
+    seedApp();
+    seedContact();
+    seedApp({ id: 'active', company: 'Talent C', roleTitle: 'Analyst', status: 'interviewing' });
+    seedApp({ id: 'group', company: 'Talent C Group', roleTitle: 'Buyer' });
+    seedApp({ id: 'partners', company: 'Talent C Partners', roleTitle: 'Planner' });
+    db.insert(schema.contacts)
+      .values({ id: 'c-2', userId, applicationId: 'active', name: 'Lena Ortiz Ramos', email: 'l@talent-c.example', ...stamps })
+      .run();
+    mail({ classification: 'Scheduling', companyName: 'Talent C', positionTitle: null, recruiterName: 'Lena Ortiz', fromEmail: 'no-reply@calendar.example', subject: 'Intro call' });
+    expect(quietIds()).not.toContain('app-1');
+  });
+
+  it('an email you linked to one role says nothing about another', () => {
+    seedApp();
+    seedApp({ id: 'other', roleTitle: 'Data Analyst', status: 'interviewing' });
+    mail({ classification: 'General Update', positionTitle: null });
+    expect(quietIds()).toEqual([]);
+    setEmailApplicationLink(db, userId, 'e-1', 'other');
+    expect(quietIds()).toEqual(['app-1']);
+  });
+
   it.each<[string, Parameters<typeof seedEmail>[0]]>([
     ['is older than the quiet days', { receivedAt: '2026-11-01T17:00:00.000Z' }],
     ['is not job related', { classification: 'Not Job Related' }],
@@ -278,6 +301,14 @@ describe('a new email about an auto-archived role', () => {
     seedEmail({ receivedAt: '2026-12-25T17:00:00.000Z', companyName: null, positionTitle: null });
     setEmailApplicationLink(db, userId, 'e-1', 'app-1');
     expect(app().status).toBe('applied');
+  });
+
+  it('reopens it when you run the actions on an email from before the archive', () => {
+    seedApp();
+    archiveAll();
+    seedEmail({ receivedAt: '2026-11-01T17:00:00.000Z' });
+    runEmailAutomation(db, userId, 'e-1');
+    expect(app()).toMatchObject({ status: 'recruiter_screen', autoArchivedAt: null });
   });
 
   it('reopens nothing when it fits two roles', () => {

@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { createApp } from '../app.js';
 import * as schema from '../db/schema.js';
 import { createSessionToken } from '../lib/session.js';
-import { createTestDb, seedApplication, seedTestUser } from '../lib/testDb.js';
+import { createTestDb, seedApplication, seedInboundEmail, seedTestUser } from '../lib/testDb.js';
 
 type TestDb = ReturnType<typeof createTestDb>;
 const OLD = '2026-01-05T00:00:00.000Z';
@@ -109,6 +109,24 @@ describe('/api/auto-archive', () => {
     it('archiving it yourself from a page that still showed Applied clears the mark', async () => {
       await call('PUT', '/applications/a-applied', { status: 'ghosted', archivedByYou: true });
       expect(app('a-applied')).toMatchObject({ status: 'ghosted', autoArchivedAt: null, autoArchivedFrom: null });
+    });
+
+    it.each<[string, string]>([
+      ['update-pipeline', 'recruiter_screen'],
+      ['create-contact', 'applied'],
+    ])('the %s button on an old email works on it', async (action, status) => {
+      seedInboundEmail(db, {
+        id: 'e-1',
+        toEmail: 'alice@example.test',
+        fromEmail: 'lena.ortiz@borealis.example',
+        recruiterName: 'Lena Ortiz',
+        classification: 'Interview Request',
+        classificationConfidence: 95,
+        subject: 'Intro call',
+      });
+      const res = await call('POST', `/inbound-emails/e-1/automation/${action}`, { applicationId: 'a-applied' });
+      expect(res.status).toBe(200);
+      expect(app('a-applied')).toMatchObject({ status, autoArchivedAt: null });
     });
 
     it.each(['communications', 'interviews', 'follow-up-tasks'])('adding to /%s reopens it', async (path) => {

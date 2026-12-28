@@ -6,6 +6,7 @@ import {
   createContactFromEmail,
   aiDraftReplyFromEmail,
   markReplySent,
+  reopenForYourAction,
   listAuditLogForInboundEmail,
   runEmailAutomation,
   setEmailApplicationLink,
@@ -248,6 +249,7 @@ export function inboundEmailsRouter(db: Db): Router {
       res.status(400).json({ error: 'applicationId is required' });
       return;
     }
+    reopenForYourAction(db, userId, id, applicationId);
     const result = createContactFromEmail(db, userId, id, applicationId);
     if (!result) {
       res.status(404).json({ error: 'Not found' });
@@ -264,6 +266,7 @@ export function inboundEmailsRouter(db: Db): Router {
       res.status(400).json({ error: 'applicationId is required' });
       return;
     }
+    reopenForYourAction(db, userId, id, applicationId);
     const result = updatePipelineFromEmail(db, userId, id, {
       applicationId,
       status: typeof req.body?.status === 'string' ? req.body.status : undefined,

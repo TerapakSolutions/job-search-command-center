@@ -120,6 +120,10 @@ export interface MatchEmailInput {
 
 // Emails that book or request a meeting with a recruiter you already know.
 const BOOKING_CLASSIFICATIONS = new Set(['Scheduling', 'Interview Request']);
+/** A booking is matched against all roles at once, so it needs the full list. */
+export function isBookingClassification(classification: string | null | undefined): boolean {
+  return BOOKING_CLASSIFICATIONS.has(classification ?? '');
+}
 const BOOKING_MATCH_CONFIDENCE = 75;
 const CLOSED_STATUSES = new Set(['rejected', 'ghosted']);
 // A role archived only for being quiet still counts as open: an email reopens it.
@@ -148,7 +152,7 @@ function matchBookingByContact(
   apps: Array<typeof applications.$inferSelect>,
   userContacts: Array<typeof contacts.$inferSelect>,
 ): ApplicationMatch | null {
-  if (!BOOKING_CLASSIFICATIONS.has(input.classification ?? '')) return null;
+  if (!isBookingClassification(input.classification)) return null;
   // A recruiter "name" that is an address is the no-reply sender again.
   const recruiter = input.recruiterName?.includes('@') ? '' : normalize(input.recruiterName);
   const subject = ` ${normalize(input.subject)} `;

@@ -11,7 +11,11 @@ import {
   interviews,
   users,
 } from '../db/schema.js';
-import { loadMatchData, matchEmailToApplications } from './emailApplicationMatcher.js';
+import {
+  isBookingClassification,
+  loadMatchData,
+  matchEmailToApplications,
+} from './emailApplicationMatcher.js';
 import { resolveEmployerCompany, resolveRoleTitle } from './emailAutomationMessages.js';
 import { isAutoArchived } from './emailPipelineAutomation.js';
 import { getUserEmailContext, inboundEmailBelongsToUser } from './inboundEmailService.js';
@@ -60,7 +64,9 @@ const SENDER_MATCH = 40;
  * nothing on the role it matches (an update from a sender who isn't a contact), so
  * the match is worked out here. Deliberately loose: a doubtful match keeps a role
  * open. SQLite blocks the server while this runs, so it reads no payload (which can
- * be megabytes), and a role found once is not looked for again.
+ * be megabytes), and a role found once is not looked for again. Two kinds of mail
+ * can't be judged from the remaining roles alone: a booking, matched against all of
+ * them, and one you linked by hand, which is only about the role you chose.
  */
 function rolesWithMail(db: Db, userId: string, roleIds: Set<string>, since: Date): Set<string> {
   const found = new Set<string>();
@@ -69,6 +75,14 @@ function rolesWithMail(db: Db, userId: string, roleIds: Set<string>, since: Date
   let apps = all.apps.filter((app) => roleIds.has(app.id));
   let userContacts = all.userContacts.filter((c) => roleIds.has(c.applicationId ?? ''));
 
+  const links = new Map(
+    db
+      .select({ emailId: emailApplicationLinks.inboundEmailId, roleId: emailApplicationLinks.applicationId })
+      .from(emailApplicationLinks)
+      .where(eq(emailApplicationLinks.userId, userId))
+      .all()
+      .map((link) => [link.emailId, link.roleId]),
+  );
   const rows = db
     .select({
       id: inboundEmails.id,
@@ -91,6 +105,11 @@ function rolesWithMail(db: Db, userId: string, roleIds: Set<string>, since: Date
     if (apps.length === 0) break;
     if (NOT_ROLE_NEWS.has(row.classification ?? '')) continue;
     if (!inboundEmailBelongsToUser(row, userEmail, contactEmails, otherUserEmails)) continue;
+    const linkedTo = links.get(row.id);
+    if (linkedTo) {
+      if (roleIds.has(linkedTo)) found.add(linkedTo);
+      continue;
+    }
     const fromEmail = row.originalSenderEmail ?? row.fromEmail;
     const subject = row.originalSubject ?? row.subject;
     const { companyName, positionTitle } = row;
@@ -114,7 +133,7 @@ function rolesWithMail(db: Db, userId: string, roleIds: Set<string>, since: Date
         subject,
         ownEmails: [userEmail],
       },
-      { apps, userContacts },
+      isBookingClassification(row.classification) ? all : { apps, userContacts },
     );
     const hits = matches.filter((match) => company || match.confidence >= SENDER_MATCH);
     if (hits.length === 0) continue;
