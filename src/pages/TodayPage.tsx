@@ -11,6 +11,7 @@ import { useJobSearchStore } from '../store/useJobSearchStore';
 import { REMINDER_TYPE_LABELS, type Reminder } from '../types/reminder';
 import { DEFAULT_JOB_SEARCH_GOALS } from '../types/activity';
 import type { ActivityMetrics } from '../types/activity';
+import type { Application } from '../types/application';
 import { formatDate, formatDateTime, parseDate } from '../lib/dates';
 import { upcomingInterviewAt } from '../lib/interviews';
 import {
@@ -37,6 +38,9 @@ import QuickStartPanel from '../components/QuickStartPanel';
 // so existing dated interviews don't all celebrate once on upgrade.
 const MILESTONE_SEEN_KEY = 'milestone-last-seen-v2';
 
+// Nothing is left to act on once an application is rejected or archived.
+const CLOSED_STATUSES = new Set<string>(['rejected', 'ghosted']);
+
 const priorityStyles = {
   high: 'border-red-200 bg-red-50',
   medium: 'border-amber-200 bg-amber-50',
@@ -48,6 +52,9 @@ export default function TodayPage() {
   const contacts = useJobSearchStore((s) => s.contacts);
   const interviews = useJobSearchStore((s) => s.interviews);
   const refreshData = useJobSearchStore((s) => s.refreshData);
+  const moveApplication = useJobSearchStore((s) => s.moveApplication);
+  // The application as it was before the last Archive click below, for Undo.
+  const [lastArchived, setLastArchived] = useState<Application | null>(null);
   const demoMode = isDemoMode();
   const [activityMetrics, setActivityMetrics] = useState<ActivityMetrics | null>(
     null,
@@ -182,13 +189,17 @@ export default function TodayPage() {
   // stored text underneath as "Was: ...". The stored text is never modified.
   // Past-dated items: most overdue first, then due today, then due later (ties
   // keep contact order; sort is stable). Undated or future-dated text keeps its
-  // existing order after them.
+  // existing order after them. Contacts on a closed application are left out.
   const contactNextActions = useMemo(() => {
     const now = new Date();
+    const closedIds = new Set(
+      applications.filter((a) => CLOSED_STATUSES.has(a.status)).map((a) => a.id),
+    );
     const past: { contact: (typeof contacts)[number]; followUp: FollowUp | null }[] = [];
     const rest: typeof past = [];
     for (const c of contacts) {
       if (!isMeaningfulContactNextAction(c.nextAction)) continue;
+      if (c.applicationId && closedIds.has(c.applicationId)) continue;
       const followUp = followUpFor(c.nextAction, now, followUpAfterDays);
       if (followUp) {
         past.push({ contact: c, followUp });
@@ -198,7 +209,14 @@ export default function TodayPage() {
     }
     past.sort((x, y) => x.followUp!.dueInDays - y.followUp!.dueInDays);
     return [...past, ...rest];
-  }, [contacts, followUpAfterDays]);
+  }, [applications, contacts, followUpAfterDays]);
+
+  // Gone once the application is open again (Undo, or a save that failed).
+  const undoable =
+    lastArchived &&
+    applications.some((a) => a.id === lastArchived.id && a.status === 'ghosted')
+      ? lastArchived
+      : null;
 
   const contactLabel = (contact: (typeof contacts)[number]) => {
     const app = contact.applicationId
@@ -318,13 +336,27 @@ export default function TodayPage() {
           <FiClock className="text-amber-500" />
           Contact next actions ({contactNextActions.length})
         </h3>
+        {undoable && (
+          <p role="status" className="text-sm text-gray-600 mb-3">
+            Archived {undoable.company} — {undoable.roleTitle}.{' '}
+            <button
+              type="button"
+              onClick={() => moveApplication(undoable.id, undoable.status)}
+              className="text-blue-600 hover:underline"
+            >
+              Undo
+            </button>
+          </p>
+        )}
         {contactNextActions.length === 0 ? (
           <p className="text-sm text-gray-500 bg-white border rounded-lg p-4">
             No contact follow-ups logged.
           </p>
         ) : (
           <ul className="space-y-2" aria-label="Contact next actions">
-            {contactNextActions.map(({ contact, followUp }) => (
+            {contactNextActions.map(({ contact, followUp }) => {
+              const app = applications.find((a) => a.id === contact.applicationId);
+              return (
               <li
                 key={contact.id}
                 className="bg-white border rounded-lg px-4 py-3"
@@ -354,8 +386,22 @@ export default function TodayPage() {
                 ) : (
                   <p className="text-sm text-amber-700 mt-1">{contact.nextAction}</p>
                 )}
+                {app && (
+                  <button
+                    type="button"
+                    aria-label={`Archive ${app.company} — ${app.roleTitle}`}
+                    onClick={() => {
+                      setLastArchived(app);
+                      moveApplication(app.id, 'ghosted');
+                    }}
+                    className="mt-2 px-3 py-1.5 text-sm text-gray-600 bg-white border rounded-lg hover:bg-gray-50"
+                  >
+                    Archive
+                  </button>
+                )}
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </section>
