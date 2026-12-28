@@ -5,6 +5,7 @@ import { getActivityMetrics } from './activityMetrics.js';
 import { autoArchiveForUser, quietApplications, reopenAutoArchived, runAutoArchive } from './autoArchive.js';
 import {
   applyThreadSignals,
+  resolvePendingApproval,
   setEmailApplicationLink,
   updatePipelineFromEmail,
 } from './emailAutomationService.js';
@@ -287,6 +288,41 @@ describe('a new email about an auto-archived role', () => {
     run();
     expect(app().status).toBe('ghosted');
   });
+
+  // Which of two roles it means is yours to say, exactly as if neither was archived.
+  it.each(['Offer', 'Interview Request', 'Scheduling', 'Recruiter Outreach'])(
+    'still asks you about a late %s that fits two roles, and approving it reopens the role',
+    (classification) => {
+      const late = { classification, classificationConfidence: 60, positionTitle: null, fromEmail: 'talent@borealis.example', recruiterName: null, subject: 'An update' };
+      const approvals = () =>
+        db
+          .select()
+          .from(schema.emailAutomationPendingApprovals)
+          .all()
+          .filter((a) => a.approvalType === 'pipeline_update')
+          .map(({ applicationId, proposedStatus }) => ({ applicationId, proposedStatus }));
+      const setUp = (archived: boolean) => {
+        db = createTestDb();
+        userId = seedTestUser(db);
+        seedApp();
+        if (archived) archiveAll();
+        seedApp({ id: 'app-2', roleTitle: 'Data Analyst' });
+        seedEmail(late);
+        run();
+      };
+      setUp(false);
+      const expected = approvals();
+      expect(expected).toHaveLength(1);
+      setUp(true);
+      expect(approvals()).toEqual(expected);
+      expect(app().status).toBe('ghosted');
+
+      const pending = db.select().from(schema.emailAutomationPendingApprovals).all();
+      const approval = pending.find((a) => a.approvalType === 'pipeline_update')!;
+      resolvePendingApproval(db, userId, approval.id, 'approved');
+      expect(app()).toMatchObject({ status: expected[0].proposedStatus, autoArchivedAt: null });
+    },
+  );
 
   it('does not reopen it for mail from before the archive, or mail not about this role', () => {
     seedApp();

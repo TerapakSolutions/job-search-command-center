@@ -6,7 +6,6 @@ export interface QuietApplication {
   company: string;
   roleTitle: string;
   status: PipelineStatus;
-  quietDays: number;
 }
 
 /** The saved number of days, or null when it is off. Throws if the reply doesn't say. */

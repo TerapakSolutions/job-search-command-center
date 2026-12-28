@@ -191,22 +191,25 @@ function matchBookingByContact(
   };
 }
 
+export interface MatchData {
+  apps: Array<typeof applications.$inferSelect>;
+  userContacts: Array<typeof contacts.$inferSelect>;
+}
+
+/** What every match reads. Load it once when matching many emails. */
+export function loadMatchData(db: Db, userId: string): MatchData {
+  return {
+    apps: db.select().from(applications).where(eq(applications.userId, userId)).all(),
+    userContacts: db.select().from(contacts).where(eq(contacts.userId, userId)).all(),
+  };
+}
+
 export function matchEmailToApplications(
   db: Db,
   userId: string,
   input: MatchEmailInput,
+  { apps, userContacts }: MatchData = loadMatchData(db, userId),
 ): ApplicationMatchResult {
-  const apps = db
-    .select()
-    .from(applications)
-    .where(eq(applications.userId, userId))
-    .all();
-
-  const userContacts = db
-    .select()
-    .from(contacts)
-    .where(eq(contacts.userId, userId))
-    .all();
 
   // A manual link wins. It is resolved against this user's applications only,
   // so a link can never surface another user's application.

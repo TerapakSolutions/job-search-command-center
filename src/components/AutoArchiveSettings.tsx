@@ -14,6 +14,8 @@ import {
 import { useJobSearchStore } from '../store/useJobSearchStore';
 import { PIPELINE_STATUS_LABELS } from '../types/application';
 
+const PREVIEW_DELAY_MS = 300;
+
 const plural = (n: number) => `${n} application${n === 1 ? '' : 's'}`;
 
 /**
@@ -61,15 +63,19 @@ export default function AutoArchiveSettings() {
     if (!needsPreview) return;
     let cancelled = false;
     setPreview(null);
-    previewAutoArchive(days)
-      .then((list) => {
-        if (!cancelled) setPreview({ days, list });
-      })
-      .catch(() => {
-        if (!cancelled) setPreview({ days, list: null });
-      });
+    // A short wait, so typing 365 does not also ask about 36.
+    const timer = setTimeout(() => {
+      previewAutoArchive(days)
+        .then((list) => {
+          if (!cancelled) setPreview({ days, list });
+        })
+        .catch(() => {
+          if (!cancelled) setPreview({ days, list: null });
+        });
+    }, PREVIEW_DELAY_MS);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [needsPreview, days, previewAttempt]);
 
@@ -147,44 +153,36 @@ export default function AutoArchiveSettings() {
         </p>
       )}
       {/* Always present, so screen readers announce the result when it arrives. */}
-      <div aria-live="polite">
-        {needsPreview && !current && (
-          <p className="text-sm text-gray-500">Checking which applications are quiet…</p>
-        )}
-        {current && !list && (
-          <p className="text-sm text-red-600" role="alert">
-            Couldn&apos;t check which applications are quiet.{' '}
-            <button
-              type="button"
-              onClick={() => setPreviewAttempt((n) => n + 1)}
-              className="text-blue-600 hover:underline"
-            >
-              Try again
-            </button>
-          </p>
-        )}
-        {list && list.length === 0 && (
-          <p className="text-sm text-gray-600">No applications are that quiet right now.</p>
-        )}
-        {list && list.length > 0 && (
-          <div className="text-sm text-gray-700">
-            <p>Saving archives {plural(list.length)} now:</p>
-            <ul
-              aria-label="Applications to archive"
-              className="mt-2 max-h-60 overflow-y-auto border rounded-lg divide-y"
-            >
-              {list.map((app) => (
-                <li key={app.id} className="px-3 py-2">
-                  {app.company} — {app.roleTitle}{' '}
-                  <span className="text-gray-500">
-                    ({PIPELINE_STATUS_LABELS[app.status]}, quiet {app.quietDays} days)
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </div>
+      <p aria-live="polite" className="text-sm text-gray-700">
+        {needsPreview && !current && 'Checking which applications are quiet…'}
+        {list?.length === 0 && 'No applications are that quiet right now.'}
+        {list && list.length > 0 && `Saving archives ${plural(list.length)} now:`}
+      </p>
+      {current && !list && (
+        <p className="text-sm text-red-600" role="alert">
+          Couldn&apos;t check which applications are quiet.{' '}
+          <button
+            type="button"
+            onClick={() => setPreviewAttempt((n) => n + 1)}
+            className="text-blue-600 hover:underline"
+          >
+            Try again
+          </button>
+        </p>
+      )}
+      {list && list.length > 0 && (
+        <ul
+          aria-label="Applications to archive"
+          className="max-h-60 overflow-y-auto border rounded-lg divide-y text-sm text-gray-700"
+        >
+          {list.map((app) => (
+            <li key={app.id} className="px-3 py-2">
+              {app.company} — {app.roleTitle}{' '}
+              <span className="text-gray-500">({PIPELINE_STATUS_LABELS[app.status]})</span>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="flex items-center gap-3">
         <button
           type="button"

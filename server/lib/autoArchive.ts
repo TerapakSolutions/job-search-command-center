@@ -11,7 +11,7 @@ import {
   interviews,
   users,
 } from '../db/schema.js';
-import { matchEmailToApplications } from './emailApplicationMatcher.js';
+import { loadMatchData, matchEmailToApplications } from './emailApplicationMatcher.js';
 import { resolveEmployerCompany, resolveRoleTitle } from './emailAutomationMessages.js';
 import { isAutoArchived } from './emailPipelineAutomation.js';
 import { getUserEmailContext, inboundEmailBelongsToUser } from './inboundEmailService.js';
@@ -39,6 +39,7 @@ export interface QuietApplication {
   company: string;
   roleTitle: string;
   status: string;
+  /** At least this many: mail older than the window is not read. For sorting, not display. */
   quietDays: number;
 }
 
@@ -55,20 +56,25 @@ const NOT_ROLE_NEWS = new Set(['Not Job Related', 'Already Submitted Elsewhere']
 const SENDER_MATCH = 40;
 
 /**
- * Roles your mail since `since` could be about, with when it arrived. Most mail
- * changes nothing on the role it matches (an update from a sender who isn't a
- * contact), so the match is worked out here. Deliberately loose: a doubtful match
- * keeps a role open. Reads no payload, which can be megabytes per email.
+ * Which of these roles your mail since `since` could be about. Most mail changes
+ * nothing on the role it matches (an update from a sender who isn't a contact), so
+ * the match is worked out here. Deliberately loose: a doubtful match keeps a role
+ * open. SQLite blocks the server while this runs, so it reads no payload (which can
+ * be megabytes), and a role found once is not looked for again.
  */
-function emailActivity(db: Db, userId: string, since: Date): Array<{ applicationId: string; at: string }> {
+function rolesWithMail(db: Db, userId: string, roleIds: Set<string>, since: Date): Set<string> {
+  const found = new Set<string>();
   const { userEmail, contactEmails, otherUserEmails } = getUserEmailContext(db, userId);
-  return db
+  const all = loadMatchData(db, userId);
+  let apps = all.apps.filter((app) => roleIds.has(app.id));
+  let userContacts = all.userContacts.filter((c) => roleIds.has(c.applicationId ?? ''));
+
+  const rows = db
     .select({
       id: inboundEmails.id,
       fromEmail: inboundEmails.fromEmail,
       toEmail: inboundEmails.toEmail,
       subject: inboundEmails.subject,
-      receivedAt: inboundEmails.receivedAt,
       classification: inboundEmails.classification,
       companyName: inboundEmails.companyName,
       positionTitle: inboundEmails.positionTitle,
@@ -80,21 +86,25 @@ function emailActivity(db: Db, userId: string, since: Date): Array<{ application
     })
     .from(inboundEmails)
     .where(and(gte(inboundEmails.receivedAt, since.toISOString()), isNull(inboundEmails.deletedAt)))
-    .all()
-    .filter((row) => !NOT_ROLE_NEWS.has(row.classification ?? ''))
-    .filter((row) => inboundEmailBelongsToUser(row, userEmail, contactEmails, otherUserEmails))
-    .flatMap((row) => {
-      const fromEmail = row.originalSenderEmail ?? row.fromEmail;
-      const subject = row.originalSubject ?? row.subject;
-      const { companyName, positionTitle } = row;
-      const company =
-        resolveEmployerCompany({
-          companyName,
-          originalCompany: row.originalCompany,
-          subject,
-          senderEmail: fromEmail,
-        }) ?? companyName;
-      return matchEmailToApplications(db, userId, {
+    .all();
+  for (const row of rows) {
+    if (apps.length === 0) break;
+    if (NOT_ROLE_NEWS.has(row.classification ?? '')) continue;
+    if (!inboundEmailBelongsToUser(row, userEmail, contactEmails, otherUserEmails)) continue;
+    const fromEmail = row.originalSenderEmail ?? row.fromEmail;
+    const subject = row.originalSubject ?? row.subject;
+    const { companyName, positionTitle } = row;
+    const company =
+      resolveEmployerCompany({
+        companyName,
+        originalCompany: row.originalCompany,
+        subject,
+        senderEmail: fromEmail,
+      }) ?? companyName;
+    const { matches } = matchEmailToApplications(
+      db,
+      userId,
+      {
         inboundEmailId: row.id,
         fromEmail,
         companyName: company,
@@ -103,10 +113,16 @@ function emailActivity(db: Db, userId: string, since: Date): Array<{ application
         classification: row.classification,
         subject,
         ownEmails: [userEmail],
-      })
-        .matches.filter((match) => company || match.confidence >= SENDER_MATCH)
-        .map((match) => ({ applicationId: match.applicationId, at: row.receivedAt }));
-    });
+      },
+      { apps, userContacts },
+    );
+    const hits = matches.filter((match) => company || match.confidence >= SENDER_MATCH);
+    if (hits.length === 0) continue;
+    for (const hit of hits) found.add(hit.applicationId);
+    apps = apps.filter((app) => !found.has(app.id));
+    userContacts = userContacts.filter((c) => !found.has(c.applicationId ?? ''));
+  }
+  return found;
 }
 
 /**
@@ -210,23 +226,7 @@ export function quietApplications(
     waiting.add(p.applicationId);
   }
 
-  // Matching mail is the slow part, so only when something else looks quiet.
-  const quiet = () => quietAmong(apps, waiting, latest, days, now);
-  if (quiet().length === 0) return [];
-  for (const mail of emailActivity(db, userId, new Date(now.getTime() - days * DAY_MS))) {
-    touch(mail.applicationId, mail.at);
-  }
-  return quiet();
-}
-
-function quietAmong(
-  apps: Array<typeof applications.$inferSelect>,
-  waiting: Set<string | null>,
-  latest: Map<string, number>,
-  days: number,
-  now: Date,
-): QuietApplication[] {
-  return apps
+  const quiet = apps
     .filter((app) => !waiting.has(app.id))
     .map((app) => ({
       id: app.id,
@@ -238,6 +238,12 @@ function quietAmong(
     }))
     .filter((app) => app.quietDays >= days)
     .sort((a, b) => b.quietDays - a.quietDays);
+  if (quiet.length === 0) return [];
+
+  // Matching mail is the slow part, so only for what everything else calls quiet.
+  const since = new Date(now.getTime() - days * DAY_MS);
+  const withMail = rolesWithMail(db, userId, new Set(quiet.map((app) => app.id)), since);
+  return quiet.filter((app) => !withMail.has(app.id));
 }
 
 /** Archives this user's quiet roles and returns how many. Nothing is deleted. */

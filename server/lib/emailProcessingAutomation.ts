@@ -236,7 +236,7 @@ export function applySafeAutomationRules(
 
   let analysis = analyzeEmailAutomation(db, userId, emailId);
   // First, so every rule below sees the role at its real stage. An email that fits
-  // two roles reopens neither: it waits for you to pick one.
+  // two roles does not reopen one by itself: only an action taken on a role does.
   const aboutId = analysis?.matches.requiresManualSelection
     ? null
     : (analysis?.matches.bestMatch?.applicationId ?? analysis?.duplicateApplicationId);

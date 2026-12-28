@@ -16,8 +16,8 @@ jest.mock('../api/http', () => ({
 }));
 
 const quiet = [
-  { id: 'a-1', company: 'Acme Bank', roleTitle: 'Engineer', status: 'applied', quietDays: 61 },
-  { id: 'a-2', company: 'Borealis', roleTitle: 'Lead', status: 'saved', quietDays: 40 },
+  { id: 'a-1', company: 'Acme Bank', roleTitle: 'Engineer', status: 'applied' },
+  { id: 'a-2', company: 'Borealis', roleTitle: 'Lead', status: 'saved' },
 ];
 const refreshData = jest.fn().mockResolvedValue(undefined);
 
@@ -25,6 +25,7 @@ let load: () => Promise<unknown>;
 let preview: (url: string) => Promise<unknown>;
 
 beforeEach(() => {
+  jest.useFakeTimers();
   refreshData.mockClear();
   useJobSearchStore.setState({ refreshData });
   load = () => Promise.resolve({ days: null });
@@ -39,11 +40,20 @@ beforeEach(() => {
   });
 });
 
-const show = () => act(async () => void render(<AutoArchiveSettings />));
-const toggle = () => act(async () => void fireEvent.click(screen.getByRole('checkbox')));
+// Each step also lets the preview's short typing delay pass.
+const step = async (action: () => void) => {
+  await act(async () => action());
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(300);
+  });
+};
+afterEach(() => jest.useRealTimers());
+
+const show = () => step(() => void render(<AutoArchiveSettings />));
+const toggle = () => step(() => void fireEvent.click(screen.getByRole('checkbox')));
 const save = () => screen.getByRole('button', { name: 'Save auto-archive' }) as HTMLButtonElement;
 const setDays = (value: string) =>
-  act(async () => void fireEvent.change(screen.getByRole('spinbutton'), { target: { value } }));
+  step(() => void fireEvent.change(screen.getByRole('spinbutton'), { target: { value } }));
 const puts = () =>
   mockApiRequest.mock.calls
     .filter(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')
@@ -57,10 +67,10 @@ describe('AutoArchiveSettings', () => {
     expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('30');
     expect(screen.getByText('Saving archives 2 applications now:')).not.toBeNull();
     const list = within(screen.getByRole('list', { name: 'Applications to archive' }));
-    expect(list.getByText('(Applied, quiet 61 days)')).not.toBeNull();
+    expect(list.getByText('(Applied)')).not.toBeNull();
     expect(puts()).toEqual([]);
 
-    await act(async () => void fireEvent.click(save()));
+    await step(() => void fireEvent.click(save()));
     expect(puts()).toEqual([{ days: 30 }]);
     expect(screen.getByRole('status').textContent).toContain('Archived 2 applications.');
     expect(refreshData).toHaveBeenCalledTimes(1);
@@ -78,13 +88,22 @@ describe('AutoArchiveSettings', () => {
     expect(screen.getByText('No applications are that quiet right now.')).not.toBeNull();
   });
 
+  it('asks once for the number you finish typing', async () => {
+    await show();
+    await toggle();
+    mockApiRequest.mockClear();
+    act(() => void fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '36' } }));
+    await setDays('365');
+    expect(mockApiRequest.mock.calls.map(([url]) => url)).toEqual(['/auto-archive/preview?days=365']);
+  });
+
   it('cannot be saved when the list fails to load, and offers a retry', async () => {
     preview = () => Promise.reject(new Error('down'));
     await show();
     await toggle();
     expect(save().disabled).toBe(true);
     preview = () => Promise.resolve({ applications: [] });
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
+    await step(() => void fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
     expect(save().disabled).toBe(false);
   });
 
@@ -102,7 +121,7 @@ describe('AutoArchiveSettings', () => {
     expect(save().disabled).toBe(true);
     expect((screen.getByRole('checkbox') as HTMLInputElement).disabled).toBe(true);
     load = () => Promise.resolve({ days: 45 });
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+    await step(() => void fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
     expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('45');
   });
 
@@ -110,7 +129,7 @@ describe('AutoArchiveSettings', () => {
     load = () => Promise.resolve({ days: 45 });
     await show();
     await toggle();
-    await act(async () => void fireEvent.click(save()));
+    await step(() => void fireEvent.click(save()));
     expect(puts()).toEqual([{ days: null }]);
     expect(screen.getByRole('status').textContent).toBe('Auto-archive is off.');
   });

@@ -16,7 +16,7 @@ export default function AutoArchivedPanel() {
     <>
       {/* Always present, so screen readers announce the text when it appears. The
           button you pressed is gone by then, so focus comes here. */}
-      <div role="status" ref={status} tabIndex={-1} className="text-sm text-gray-600 focus:outline-none">
+      <div role="status" ref={status} tabIndex={-1} className={restoredApp ? 'text-sm text-gray-600 focus:outline-none' : 'sr-only'}>
         {restoredApp && `Restored ${restoredApp.company} — ${restoredApp.roleTitle}.`}
       </div>
       {archived.length > 0 && (

@@ -429,7 +429,8 @@ export function analyzeEmailAutomation(
     if (app) {
       pipelineProposal = buildPipelineUpdateProposal({
         applicationId: app.id,
-        currentStatus: app.status as PipelineStatus,
+        // Judged from the stage it was in, or a late offer would propose nothing.
+        currentStatus: (isAutoArchived(app) ? app.autoArchivedFrom : app.status) as PipelineStatus,
         classification: row.classification,
         classificationConfidence: row.classificationConfidence,
         interviewDetected: row.interviewDetected ?? false,
