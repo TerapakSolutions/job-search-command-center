@@ -13,8 +13,10 @@ import {
 } from '../db/schema.js';
 import {
   isBookingClassification,
+  isNoReplyAddress,
   loadMatchData,
   matchEmailToApplications,
+  namesAnotherApplication,
 } from './emailApplicationMatcher.js';
 import { resolveEmployerCompany, resolveRoleTitle } from './emailAutomationMessages.js';
 import { isAutoArchived } from './emailPipelineAutomation.js';
@@ -63,10 +65,11 @@ const SENDER_MATCH = 40;
  * Which of these roles your mail since `since` could be about. Most mail changes
  * nothing on the role it matches (an update from a sender who isn't a contact), so
  * the match is worked out here. Deliberately loose: a doubtful match keeps a role
- * open. SQLite blocks the server while this runs, so it reads no payload (which can
- * be megabytes), and a role found once is not looked for again. Two kinds of mail
- * can't be judged from the remaining roles alone: a booking, matched against all of
- * them, and one you linked by hand, which is only about the role you chose.
+ * open, unless the mail names another of your roles there. SQLite blocks the server
+ * while this runs, so it reads no payload (which can be megabytes), and a role
+ * found once is not looked for again. Two kinds of mail can't be judged from the
+ * remaining roles alone: a booking, matched against all of them, and one you
+ * linked by hand, which is only about the role you chose.
  */
 function rolesWithMail(db: Db, userId: string, roleIds: Set<string>, since: Date): Set<string> {
   const found = new Set<string>();
@@ -110,10 +113,12 @@ function rolesWithMail(db: Db, userId: string, roleIds: Set<string>, since: Date
       continue;
     }
     const fromEmail = row.originalSenderEmail ?? row.fromEmail;
-    // Mail from a saved contact is contact, even when the label is wrong.
+    // Mail from a saved contact is contact, even when the label is wrong. A no-reply
+    // address saved as one is not: a hiring system's writes for many employers.
     const sender = emailAddressesIn(fromEmail)[0];
+    const fromPerson = sender && !isNoReplyAddress(sender);
     for (const c of userContacts) {
-      if (sender && c.applicationId && c.email.trim().toLowerCase() === sender) found.add(c.applicationId);
+      if (fromPerson && c.applicationId && c.email.trim().toLowerCase() === sender) found.add(c.applicationId);
     }
     if (NOT_ROLE_NEWS.has(row.classification ?? '')) continue;
     const subject = row.originalSubject ?? row.subject;
@@ -125,6 +130,8 @@ function rolesWithMail(db: Db, userId: string, roleIds: Set<string>, since: Date
         subject,
         senderEmail: fromEmail,
       }) ?? companyName;
+    const namedRole = resolveRoleTitle({ positionTitle, subject }) ?? positionTitle;
+    const booking = isBookingClassification(row.classification);
     const { matches } = matchEmailToApplications(
       db,
       userId,
@@ -132,15 +139,20 @@ function rolesWithMail(db: Db, userId: string, roleIds: Set<string>, since: Date
         inboundEmailId: row.id,
         fromEmail,
         companyName: company,
-        positionTitle: resolveRoleTitle({ positionTitle, subject }) ?? positionTitle,
+        positionTitle: namedRole,
         recruiterName: row.recruiterName ?? row.originalSenderName,
         classification: row.classification,
         subject,
         ownEmails: [userEmail],
       },
-      isBookingClassification(row.classification) ? all : { apps, userContacts },
+      booking ? all : { apps, userContacts },
     );
-    const hits = matches.filter((match) => company || match.confidence >= SENDER_MATCH);
+    const hits = matches.filter((match) => {
+      if (!company && match.confidence < SENDER_MATCH) return false;
+      // A booking can be tied to a role by the person it names, whatever the title.
+      const app = booking ? undefined : apps.find((a) => a.id === match.applicationId);
+      return !app || !namesAnotherApplication({ companyName: company, positionTitle: namedRole, subject }, app, all.apps);
+    });
     if (hits.length === 0) continue;
     for (const hit of hits) found.add(hit.applicationId);
     apps = apps.filter((app) => !found.has(app.id));

@@ -94,6 +94,7 @@ export function seedInboundEmail(
       companyName: overrides.companyName ?? null,
       positionTitle: overrides.positionTitle ?? null,
       recruiterName: overrides.recruiterName ?? null,
+      originalSenderEmail: overrides.originalSenderEmail ?? null,
       requiresResponse: overrides.requiresResponse ?? null,
       suggestedAction: overrides.suggestedAction ?? null,
       actionDueAt: overrides.actionDueAt ?? null,
