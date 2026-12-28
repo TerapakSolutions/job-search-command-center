@@ -101,6 +101,7 @@ export function seedInboundEmail(
       interviewDatetime: overrides.interviewDatetime ?? null,
       aiSummary: overrides.aiSummary ?? null,
       processedAt: overrides.processedAt ?? null,
+      deletedAt: overrides.deletedAt ?? null,
       createdAt: timestamp,
       updatedAt: overrides.updatedAt ?? timestamp,
     })
