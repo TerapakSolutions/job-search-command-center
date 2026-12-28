@@ -131,3 +131,14 @@ export function buildPipelineUpdateProposal(input: {
     reason: `Email classified as "${input.classification}" suggests status "${proposedStatus}"`,
   };
 }
+
+type AutoArchiveFields = {
+  status: string;
+  autoArchivedAt?: string | null;
+  autoArchivedFrom?: string | null;
+};
+
+/** Archived by the quiet-days rule, not by you. Only these reopen on their own. */
+export function isAutoArchived(app: AutoArchiveFields): boolean {
+  return app.status === 'ghosted' && Boolean(app.autoArchivedAt && app.autoArchivedFrom);
+}

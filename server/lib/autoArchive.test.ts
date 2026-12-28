@@ -9,6 +9,7 @@ import {
   updatePipelineFromEmail,
 } from './emailAutomationService.js';
 import { applySafeAutomationRules } from './emailProcessingAutomation.js';
+import { pipelineNumbers } from './pipelineNumbers.js';
 import { createTestDb, seedApplication, seedInboundEmail, seedTestUser } from './testDb.js';
 
 // Invented identities throughout.
@@ -140,6 +141,45 @@ describe('which roles are quiet', () => {
   });
 });
 
+describe('mail that changed nothing on the role', () => {
+  // From an address that isn't a saved contact, so only matching ties it to the role.
+  const mail = (overrides: Parameters<typeof seedEmail>[0] = {}) =>
+    seedEmail({
+      fromEmail: 'talent@borealis.example',
+      recruiterName: null,
+      subject: 'An update',
+      receivedAt: '2026-12-10T17:00:00.000Z',
+      ...overrides,
+    });
+
+  it.each(['Follow-up Required', 'General Update', 'Other', null])('keeps the role open (%s)', (classification) => {
+    seedApp();
+    mail({ classification });
+    expect(quietIds()).toEqual([]);
+  });
+
+  it('keeps every role at the company open when it names none', () => {
+    seedApp({ id: 'lead' });
+    seedApp({ id: 'analyst', roleTitle: 'Data Analyst' });
+    seedApp({ id: 'elsewhere', company: 'Cinder Labs' });
+    mail({ classification: 'General Update', positionTitle: null });
+    expect(quietIds()).toEqual(['elsewhere']);
+  });
+
+  it.each<[string, Parameters<typeof seedEmail>[0]]>([
+    ['is older than the quiet days', { receivedAt: '2026-11-01T17:00:00.000Z' }],
+    ['is not job related', { classification: 'Not Job Related' }],
+    ['is about another company', { companyName: 'Cinder Labs', fromEmail: 'talent@cinder.example' }],
+    ['was deleted', { deletedAt: RECENT }],
+    ['is another user’s', { toEmail: 'bram@example.test' }],
+  ])('does not when it %s', (_why, overrides) => {
+    seedApp();
+    seedTestUser(db, { id: 'user-2', email: 'bram@example.test' });
+    mail(overrides);
+    expect(quietIds()).toEqual(['app-1']);
+  });
+});
+
 describe('archiving', () => {
   it('archives and remembers the stage; running again changes nothing', () => {
     seedApp({ status: 'saved' });
@@ -175,11 +215,14 @@ describe('archiving', () => {
   });
 
   it('does not count an archived Saved role as an application', () => {
-    seedApp({ status: 'saved', createdAt: OLD });
-    const at = new Date('2026-10-01T20:00:00.000Z');
-    const before = getActivityMetrics(db, userId, at).applicationsThisMonth;
-    archiveAll();
-    expect(getActivityMetrics(db, userId, at).applicationsThisMonth).toBe(before);
+    // Mid-month, so the month is the same in every timezone.
+    const midMonth = '2026-10-14T20:00:00.000Z';
+    seedApp({ id: 'was-saved', status: 'saved', createdAt: midMonth, updatedAt: midMonth });
+    seedApp({ id: 'was-applied', status: 'applied', createdAt: midMonth, updatedAt: midMonth });
+    expect(archiveAll()).toBe(2);
+    expect(getActivityMetrics(db, userId, new Date(midMonth)).applicationsThisMonth).toBe(1);
+    const roles = db.select().from(schema.applications).all();
+    expect(pipelineNumbers(roles, [], NOW).responseRate.rolesInRate).toBe(1);
   });
 });
 
@@ -226,6 +269,23 @@ describe('a new email about an auto-archived role', () => {
     seedEmail({ companyName: null, positionTitle: null });
     expect(setEmailApplicationLink(db, userId, 'e-1', 'app-1')).toBe(true);
     expect(app().status).toBe('applied');
+  });
+
+  it('reopens it when you link an email from before the archive', () => {
+    seedApp();
+    archiveAll();
+    seedEmail({ receivedAt: '2026-12-25T17:00:00.000Z', companyName: null, positionTitle: null });
+    setEmailApplicationLink(db, userId, 'e-1', 'app-1');
+    expect(app().status).toBe('applied');
+  });
+
+  it('reopens nothing when it fits two roles', () => {
+    seedApp();
+    archiveAll();
+    seedApp({ id: 'app-2', roleTitle: 'Data Analyst' });
+    seedEmail({ classification: 'General Update', positionTitle: null, fromEmail: 'talent@borealis.example', recruiterName: null, subject: 'An update' });
+    run();
+    expect(app().status).toBe('ghosted');
   });
 
   it('does not reopen it for mail from before the archive, or mail not about this role', () => {

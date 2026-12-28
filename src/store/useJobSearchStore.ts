@@ -68,6 +68,15 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
+/** The server reopens an auto-archived role when you log a message on it; show the same here. */
+function reopenedByActivity(applications: Application[], applicationId: string): Application[] {
+  return applications.map((app) =>
+    app.id === applicationId && app.status === 'ghosted' && app.autoArchivedFrom
+      ? { ...app, status: app.autoArchivedFrom, autoArchivedAt: null, autoArchivedFrom: null, updatedAt: nowIso() }
+      : app,
+  );
+}
+
 const storeCreator = (
   set: (
     partial:
@@ -173,8 +182,14 @@ const storeCreator = (
   },
 
   updateApplication: (id, input, options) => {
-    const body = options?.undo ? { ...input, undo: true } : input;
     const previous = get().applications.find((app) => app.id === id);
+    const archivedByYou = input.status === 'ghosted' && previous?.status !== 'ghosted';
+    const body = {
+      ...input,
+      ...(options?.undo && { undo: true }),
+      // Your archive wins if the quiet-days rule archived it since this page loaded.
+      ...(archivedByYou && { archivedByYou: true }),
+    };
     set((state) => ({
       applications: state.applications.map((app) =>
         app.id === id
@@ -341,6 +356,7 @@ const storeCreator = (
       })
       .then(() => {
         if (get().error === FOLLOW_UP_SAVE_FAILED) set({ error: null });
+        set((state) => ({ applications: reopenedByActivity(state.applications, contact.applicationId!) }));
         if (lastContactDate) get().updateContact(contactId, { lastContactDate });
         return true;
       })
@@ -380,6 +396,7 @@ const storeCreator = (
         .then(
           () => {
             if (get().error === REPLY_SAVE_FAILED) set({ error: null });
+            set((state) => ({ applications: reopenedByActivity(state.applications, contact.applicationId!) }));
           },
           () => {
             // A failure the server reports saved nothing (it stores the

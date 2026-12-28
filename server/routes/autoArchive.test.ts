@@ -106,12 +106,13 @@ describe('/api/auto-archive', () => {
       expect(app('a-applied')).toMatchObject({ status: 'ghosted', autoArchivedFrom: 'applied', notes: 'No answer' });
     });
 
-    it('a message you log reopens it', async () => {
-      const res = await call('POST', '/communications', {
-        applicationId: 'a-applied',
-        direction: 'outbound',
-        subject: 'Checked in',
-      });
+    it('archiving it yourself from a page that still showed Applied clears the mark', async () => {
+      await call('PUT', '/applications/a-applied', { status: 'ghosted', archivedByYou: true });
+      expect(app('a-applied')).toMatchObject({ status: 'ghosted', autoArchivedAt: null, autoArchivedFrom: null });
+    });
+
+    it.each(['communications', 'interviews', 'follow-up-tasks'])('adding to /%s reopens it', async (path) => {
+      const res = await call('POST', `/${path}`, { applicationId: 'a-applied' });
       expect(res.status).toBe(201);
       expect(app('a-applied').status).toBe('applied');
     });

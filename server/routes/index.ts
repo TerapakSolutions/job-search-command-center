@@ -47,9 +47,11 @@ export function appliedDateOnMove(
 /**
  * A stage change ends an auto-archive, so a role you later archive yourself is never reopened by an
  * email. Saving the form without changing the stage keeps it (the form always sends the status).
+ * `archivedByYou` covers a tab still showing the old stage when the quiet-days rule got there first.
  */
 function clearAutoArchiveOnMove(body: Record<string, unknown>) {
   if (body.status === undefined) return {};
+  if (body.archivedByYou === true) return { autoArchivedAt: null, autoArchivedFrom: null };
   const status = String(body.status);
   return {
     autoArchivedAt: sql`CASE WHEN ${applications.status} <> ${status} THEN NULL ELSE ${applications.autoArchivedAt} END`,
@@ -253,6 +255,9 @@ export function followUpTasksRouter(db: Db) {
     table: followUpTasks,
     idCol: followUpTasks.id,
     userIdCol: followUpTasks.userId,
+    afterCreate: (row, userId) => {
+      reopenAutoArchived(db, userId, String(row.applicationId));
+    },
     buildCreate: (body, id, timestamp) => ({
       id,
       applicationId: String(body.applicationId ?? ''),
@@ -292,6 +297,9 @@ export function interviewsRouter(db: Db) {
     table: interviews,
     idCol: interviews.id,
     userIdCol: interviews.userId,
+    afterCreate: (row, userId) => {
+      reopenAutoArchived(db, userId, String(row.applicationId));
+    },
     buildCreate: (body, id, timestamp) => ({
       id,
       applicationId: String(body.applicationId ?? ''),

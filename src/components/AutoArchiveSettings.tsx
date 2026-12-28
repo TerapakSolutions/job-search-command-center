@@ -146,42 +146,45 @@ export default function AutoArchiveSettings() {
           Enter a whole number from {MIN_AUTO_ARCHIVE_DAYS} to {MAX_AUTO_ARCHIVE_DAYS}.
         </p>
       )}
-      {needsPreview && !current && (
-        <p className="text-sm text-gray-500">Checking which applications are quiet…</p>
-      )}
-      {current && !list && (
-        <p className="text-sm text-red-600" role="alert">
-          Couldn&apos;t check which applications are quiet.{' '}
-          <button
-            type="button"
-            onClick={() => setPreviewAttempt((n) => n + 1)}
-            className="text-blue-600 hover:underline"
-          >
-            Try again
-          </button>
-        </p>
-      )}
-      {list && list.length === 0 && (
-        <p className="text-sm text-gray-600">No applications are that quiet right now.</p>
-      )}
-      {list && list.length > 0 && (
-        <div className="text-sm text-gray-700">
-          <p>Saving archives {plural(list.length)} now:</p>
-          <ul
-            aria-label="Applications to archive"
-            className="mt-2 max-h-60 overflow-y-auto border rounded-lg divide-y"
-          >
-            {list.map((app) => (
-              <li key={app.id} className="px-3 py-2">
-                {app.company} — {app.roleTitle}{' '}
-                <span className="text-gray-500">
-                  ({PIPELINE_STATUS_LABELS[app.status]}, quiet {app.quietDays} days)
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {/* Always present, so screen readers announce the result when it arrives. */}
+      <div aria-live="polite">
+        {needsPreview && !current && (
+          <p className="text-sm text-gray-500">Checking which applications are quiet…</p>
+        )}
+        {current && !list && (
+          <p className="text-sm text-red-600" role="alert">
+            Couldn&apos;t check which applications are quiet.{' '}
+            <button
+              type="button"
+              onClick={() => setPreviewAttempt((n) => n + 1)}
+              className="text-blue-600 hover:underline"
+            >
+              Try again
+            </button>
+          </p>
+        )}
+        {list && list.length === 0 && (
+          <p className="text-sm text-gray-600">No applications are that quiet right now.</p>
+        )}
+        {list && list.length > 0 && (
+          <div className="text-sm text-gray-700">
+            <p>Saving archives {plural(list.length)} now:</p>
+            <ul
+              aria-label="Applications to archive"
+              className="mt-2 max-h-60 overflow-y-auto border rounded-lg divide-y"
+            >
+              {list.map((app) => (
+                <li key={app.id} className="px-3 py-2">
+                  {app.company} — {app.roleTitle}{' '}
+                  <span className="text-gray-500">
+                    ({PIPELINE_STATUS_LABELS[app.status]}, quiet {app.quietDays} days)
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
       <div className="flex items-center gap-3">
         <button
           type="button"
@@ -209,11 +212,9 @@ export default function AutoArchiveSettings() {
             </button>
           </>
         )}
-        {message && (
-          <p className="text-sm text-green-700" role="status">
-            {message}
-          </p>
-        )}
+        <p className="text-sm text-green-700" role="status">
+          {message}
+        </p>
         {error && (
           <p className="text-sm text-red-600" role="alert">
             {error}

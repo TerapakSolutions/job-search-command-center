@@ -7,7 +7,7 @@ import {
   MATCH_CONFIDENCE_THRESHOLD,
 } from './emailAutomationTypes.js';
 import { isUnknownRole } from './emailAutomationMessages.js';
-import { isAutoArchived } from './autoArchive.js';
+import { isAutoArchived } from './emailPipelineAutomation.js';
 
 function normalize(value: string | null | undefined): string {
   return (value ?? '')

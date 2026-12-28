@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gte, isNull } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
 import {
   applications,
@@ -7,9 +7,14 @@ import {
   emailApplicationLinks,
   emailAutomationPendingApprovals,
   followUpTasks,
+  inboundEmails,
   interviews,
   users,
 } from '../db/schema.js';
+import { matchEmailToApplications } from './emailApplicationMatcher.js';
+import { resolveEmployerCompany, resolveRoleTitle } from './emailAutomationMessages.js';
+import { isAutoArchived } from './emailPipelineAutomation.js';
+import { getUserEmailContext, inboundEmailBelongsToUser } from './inboundEmailService.js';
 
 /** Only stages where nobody is talking to you yet. Later ones are closed by hand. */
 const AUTO_ARCHIVE_STATUSES = new Set(['saved', 'applied']);
@@ -29,17 +34,6 @@ export function isValidAutoArchiveDays(value: unknown): value is number {
   );
 }
 
-type AutoArchiveFields = {
-  status: string;
-  autoArchivedAt?: string | null;
-  autoArchivedFrom?: string | null;
-};
-
-/** Archived by the quiet-days rule, not by you. Only these reopen on their own. */
-export function isAutoArchived(app: AutoArchiveFields): boolean {
-  return app.status === 'ghosted' && Boolean(app.autoArchivedAt && app.autoArchivedFrom);
-}
-
 export interface QuietApplication {
   id: string;
   company: string;
@@ -55,9 +49,69 @@ function timeOf(value: string | null | undefined): number {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? at + DAY_MS : at;
 }
 
+// Mail that says nothing about whether a role is alive.
+const NOT_ROLE_NEWS = new Set(['Not Job Related', 'Already Submitted Elsewhere']);
+/** With no company named, only a saved contact's own address (40) ties an email to a role. */
+const SENDER_MATCH = 40;
+
+/**
+ * Roles your mail since `since` could be about, with when it arrived. Most mail
+ * changes nothing on the role it matches (an update from a sender who isn't a
+ * contact), so the match is worked out here. Deliberately loose: a doubtful match
+ * keeps a role open. Reads no payload, which can be megabytes per email.
+ */
+function emailActivity(db: Db, userId: string, since: Date): Array<{ applicationId: string; at: string }> {
+  const { userEmail, contactEmails, otherUserEmails } = getUserEmailContext(db, userId);
+  return db
+    .select({
+      id: inboundEmails.id,
+      fromEmail: inboundEmails.fromEmail,
+      toEmail: inboundEmails.toEmail,
+      subject: inboundEmails.subject,
+      receivedAt: inboundEmails.receivedAt,
+      classification: inboundEmails.classification,
+      companyName: inboundEmails.companyName,
+      positionTitle: inboundEmails.positionTitle,
+      recruiterName: inboundEmails.recruiterName,
+      originalSenderEmail: inboundEmails.originalSenderEmail,
+      originalSenderName: inboundEmails.originalSenderName,
+      originalSubject: inboundEmails.originalSubject,
+      originalCompany: inboundEmails.originalCompany,
+    })
+    .from(inboundEmails)
+    .where(and(gte(inboundEmails.receivedAt, since.toISOString()), isNull(inboundEmails.deletedAt)))
+    .all()
+    .filter((row) => !NOT_ROLE_NEWS.has(row.classification ?? ''))
+    .filter((row) => inboundEmailBelongsToUser(row, userEmail, contactEmails, otherUserEmails))
+    .flatMap((row) => {
+      const fromEmail = row.originalSenderEmail ?? row.fromEmail;
+      const subject = row.originalSubject ?? row.subject;
+      const { companyName, positionTitle } = row;
+      const company =
+        resolveEmployerCompany({
+          companyName,
+          originalCompany: row.originalCompany,
+          subject,
+          senderEmail: fromEmail,
+        }) ?? companyName;
+      return matchEmailToApplications(db, userId, {
+        inboundEmailId: row.id,
+        fromEmail,
+        companyName: company,
+        positionTitle: resolveRoleTitle({ positionTitle, subject }) ?? positionTitle,
+        recruiterName: row.recruiterName ?? row.originalSenderName,
+        classification: row.classification,
+        subject,
+        ownEmails: [userEmail],
+      })
+        .matches.filter((match) => company || match.confidence >= SENDER_MATCH)
+        .map((match) => ({ applicationId: match.applicationId, at: row.receivedAt }));
+    });
+}
+
 /**
  * Saved and Applied roles with no activity of any kind for `days` days. Activity
- * is anything on the role, its contacts, messages, linked emails, interviews and
+ * is anything on the role, its contacts, messages, matching emails, interviews and
  * tasks: the role's own updatedAt misses most of those. A date in the future (an
  * interview) counts as activity, an open task or a waiting approval always does.
  * The Settings preview and the archiving itself both use this one list.
@@ -156,6 +210,22 @@ export function quietApplications(
     waiting.add(p.applicationId);
   }
 
+  // Matching mail is the slow part, so only when something else looks quiet.
+  const quiet = () => quietAmong(apps, waiting, latest, days, now);
+  if (quiet().length === 0) return [];
+  for (const mail of emailActivity(db, userId, new Date(now.getTime() - days * DAY_MS))) {
+    touch(mail.applicationId, mail.at);
+  }
+  return quiet();
+}
+
+function quietAmong(
+  apps: Array<typeof applications.$inferSelect>,
+  waiting: Set<string | null>,
+  latest: Map<string, number>,
+  days: number,
+  now: Date,
+): QuietApplication[] {
   return apps
     .filter((app) => !waiting.has(app.id))
     .map((app) => ({

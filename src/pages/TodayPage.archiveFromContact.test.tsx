@@ -108,7 +108,7 @@ describe('Contact next actions: archive a dead application', () => {
       fireEvent.click(section().getAllByRole('button', { name: 'Archive Acme Bank — Engineer' })[0]);
     });
 
-    expect(writes()).toEqual([['/applications/app-1', 'PUT', { status: 'ghosted' }]]);
+    expect(writes()).toEqual([['/applications/app-1', 'PUT', { status: 'ghosted', archivedByYou: true }]]);
     expect(section().getByText('Contact next actions (1)')).not.toBeNull();
     expect(section().queryByText('Lena Ortiz')).toBeNull();
     expect(section().queryByText('Sam Reed')).toBeNull();

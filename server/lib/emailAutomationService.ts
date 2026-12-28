@@ -44,9 +44,10 @@ import {
 import { saysSubmittedElsewhere } from './emailClassificationEngine.js';
 import { isBulkResendNotReply, isOutboundDecline } from './pingRecruiterSignals.js';
 import { laterReply } from './followUpState.js';
-import { DAY_MS, isAutoArchived, reopenAutoArchived } from './autoArchive.js';
+import { DAY_MS, reopenAutoArchived } from './autoArchive.js';
 import {
   buildPipelineUpdateProposal,
+  isAutoArchived,
   isForwardTransition,
   pipelineStatusLabel,
 } from './emailPipelineAutomation.js';
@@ -125,8 +126,9 @@ const NEVER_REOPENS = new Set(['Not Job Related', 'Already Submitted Elsewhere']
  * A new email about an auto-archived role reopens it, before any rule reads its
  * stage, so a late reply is handled as if it was never archived. Re-analyzing mail
  * from before the archive does not. The day's grace covers mail that arrived
- * just before the archive and was still being processed: had it been matched by
- * then, the role would not have been quiet.
+ * just before the archive and was not classified yet, so nothing tied it to the
+ * role. Forwarding an old email counts as new: you just sent it in. Linking one by
+ * hand (linkedByYou) always reopens: you said it is about this role.
  */
 export function reopenForEmail(
   db: Db,
@@ -136,15 +138,16 @@ export function reopenForEmail(
     'id' | 'receivedAt' | 'classification' | 'classificationConfidence'
   >,
   applicationId: string,
+  linkedByYou = false,
 ): boolean {
-  if (NEVER_REOPENS.has(email.classification ?? '')) return false;
+  if (!linkedByYou && NEVER_REOPENS.has(email.classification ?? '')) return false;
   const app = db
     .select()
     .from(applications)
     .where(and(eq(applications.id, applicationId), eq(applications.userId, userId)))
     .get();
   if (!app || !isAutoArchived(app)) return false;
-  if (!(Date.parse(email.receivedAt) > Date.parse(app.autoArchivedAt!) - DAY_MS)) return false;
+  if (!linkedByYou && !(Date.parse(email.receivedAt) > Date.parse(app.autoArchivedAt!) - DAY_MS)) return false;
   if (!reopenAutoArchived(db, userId, applicationId)) return false;
   recordAuditLog(db, {
     userId,
@@ -195,7 +198,7 @@ export function setEmailApplicationLink(
         createdAt: nowIso(),
       })
       .run();
-    reopenForEmail(db, userId, email, applicationId);
+    reopenForEmail(db, userId, email, applicationId, true);
   }
   return true;
 }

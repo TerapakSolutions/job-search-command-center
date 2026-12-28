@@ -81,7 +81,12 @@ it('0017_users_follow_up_after_days adds a nullable column and changes no rows',
     const rowsAfter = sqlite.prepare(`SELECT * FROM users`).all() as Array<Record<string, unknown>>;
     expect(rowsAfter).toHaveLength(1);
     expect(rowsAfter).toEqual(
-      (rowBefore as Array<Record<string, unknown>>).map((r) => ({ ...r, follow_up_after_days: null })),
+      // auto_archive_days comes from 0021, which this run also applies.
+      (rowBefore as Array<Record<string, unknown>>).map((r) => ({
+        ...r,
+        follow_up_after_days: null,
+        auto_archive_days: null,
+      })),
     );
     sqlite.close();
   } finally {

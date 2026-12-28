@@ -266,6 +266,7 @@ export async function answerBriefingChat(
       interviewDate: applications.interviewDate,
       createdAt: applications.createdAt,
       updatedAt: applications.updatedAt,
+      autoArchivedFrom: applications.autoArchivedFrom,
     })
     .from(applications)
     .where(eq(applications.userId, userId))
