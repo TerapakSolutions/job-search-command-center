@@ -76,10 +76,14 @@ const ATS_DOMAINS = [
   'workablemail.com',
 ];
 
+export function isNoReplyAddress(email: string): boolean {
+  return AUTOMATED_LOCAL_PART.test(email.split('@')[0]);
+}
+
 export function isAutomatedSender(email: string): boolean {
   if (!email) return true;
-  const [local = '', domain = ''] = email.split('@');
-  if (AUTOMATED_LOCAL_PART.test(local)) return true;
+  const [, domain = ''] = email.split('@');
+  if (isNoReplyAddress(email)) return true;
   return ATS_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`));
 }
 
@@ -136,6 +140,44 @@ function isClosed(app: typeof applications.$inferSelect): boolean {
 // ("Sr." vs "Senior", "II" vs "2") score 11-12. The floor sits between them.
 const NEW_APPLICATION_CLASSIFICATION = 'Application Confirmation';
 const CONFIRMATION_ROLE_FLOOR = 8;
+
+// Words for a level or a work arrangement, which don't tell one role from another.
+const COMMON_TITLE_WORDS = new Set(
+  (
+    'sr senior jr junior vp svp evp vice president i ii iii iv v 1 2 3 4 5 and of the for ' +
+    'remote hybrid onsite on site contract full part time us usa'
+  ).split(' '),
+);
+
+/** Does `title` have a word of its own that `other` lacks, even inside a longer word? */
+function hasOwnWord(title: string, other: string): boolean {
+  const otherTitle = normalize(other);
+  return normalize(title)
+    .split(' ')
+    .some((word) => !COMMON_TITLE_WORDS.has(word) && !otherTitle.includes(word));
+}
+
+/**
+ * True when the title an email names is exactly that of another application at
+ * the same company, open or closed, and each title has a word the other lacks.
+ * Otherwise it may be this role spelled another way ("Sr.", no team name).
+ */
+export function namesAnotherApplication(
+  email: Pick<MatchEmailInput, 'companyName' | 'positionTitle' | 'subject'>,
+  app: typeof applications.$inferSelect,
+  apps: Array<typeof applications.$inferSelect>,
+): boolean {
+  const { companyName, positionTitle } = email;
+  if (!companyName || !positionTitle || isUnknownRole(positionTitle) || isUnknownRole(app.roleTitle)) return false;
+  if (!hasOwnWord(app.roleTitle, positionTitle) || !hasOwnWord(positionTitle, app.roleTitle)) return false;
+  if (normalize(email.subject).includes(normalize(app.roleTitle))) return false;
+  return apps.some(
+    (other) =>
+      normalize(other.roleTitle) === normalize(positionTitle) &&
+      companyMatchScore(other.company, app.company) >= COMPANY_CANDIDATE_MIN &&
+      companyMatchScore(companyName, other.company) >= companyMatchScore(companyName, app.company),
+  );
+}
 
 export function isNewApplicationClassification(classification: string | null | undefined): boolean {
   return classification === NEW_APPLICATION_CLASSIFICATION;

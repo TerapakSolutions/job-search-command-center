@@ -64,6 +64,7 @@ function seedEmail(overrides: Parameters<typeof seedInboundEmail>[1] = {}) {
   });
 }
 
+const userEmail = () => db.select().from(schema.users).where(eq(schema.users.id, userId)).get()!.email;
 const archiveAll = () => autoArchiveForUser(db, userId, 30, NOW);
 
 describe('which roles are quiet', () => {
@@ -189,6 +190,109 @@ describe('mail that changed nothing on the role', () => {
       .run();
     mail({ classification: 'Scheduling', companyName: 'Talent C', positionTitle: null, recruiterName: 'Lena Ortiz', fromEmail: 'no-reply@calendar.example', subject: 'Intro call' });
     expect(quietIds()).not.toContain('app-1');
+  });
+
+  // A hiring system's no-reply address, saved as a contact, writes for many employers.
+  it.each<[string, (shared: string) => Parameters<typeof seedEmail>[0]]>([
+    ['sent to the app', (shared) => ({ fromEmail: shared })],
+    ['forwarded by you', (shared) => ({ fromEmail: userEmail(), originalSenderEmail: shared })],
+  ])('ignores mail about another company from a shared address saved as a contact (%s)', (_how, from) => {
+    for (const shared of ['no-reply@us.greenhouse-mail.io', 'no-reply@ashbyhq.com']) {
+      seedApp({ id: shared });
+      seedContact({ id: shared, applicationId: shared, name: 'Borealis Hiring Team', email: shared });
+      mail({ id: shared, classification: 'Application Confirmation', companyName: 'Cinder Labs', positionTitle: null, ...from(shared) });
+    }
+    expect(quietIds()).toHaveLength(2);
+  });
+
+  it('still counts mail about this company from a shared address', () => {
+    seedApp();
+    seedContact({ name: 'Borealis Hiring Team', email: 'no-reply@ashbyhq.com' });
+    mail({ classification: 'General Update', fromEmail: 'no-reply@ashbyhq.com', positionTitle: null });
+    expect(quietIds()).toEqual([]);
+  });
+
+  it('counts mail from a person who writes through a hiring system', () => {
+    seedApp();
+    seedContact({ email: 'lena.ortiz@hire.lever.co' });
+    mail({ classification: 'Other', fromEmail: 'lena.ortiz@hire.lever.co', companyName: null, positionTitle: null });
+    expect(quietIds()).toEqual([]);
+  });
+
+  it.each(['applied', 'rejected'])('counts mail for the role it names, not a similar one (named role %s)', (status) => {
+    seedApp({ id: 'kites', roleTitle: 'Workshop Manager, Kites' });
+    seedApp({ id: 'lanterns', roleTitle: 'Workshop Manager, Lanterns', status });
+    mail({ classification: 'Rejection', positionTitle: 'Workshop Manager, Lanterns' });
+    expect(quietIds()).toEqual(['kites']);
+  });
+
+  it('keeps a role open when the named title is another company’s', () => {
+    seedApp({ roleTitle: 'Workshop Manager, Kites' });
+    seedApp({ id: 'elsewhere', company: 'Cinder Labs', roleTitle: 'Workshop Manager, Lanterns' });
+    seedApp({ id: 'namesake', company: 'Borealis Health', roleTitle: 'Workshop Manager, Lanterns', status: 'rejected' });
+    mail({ classification: 'Rejection', positionTitle: 'Workshop Manager, Lanterns' });
+    expect(quietIds()).toEqual(['elsewhere']);
+  });
+
+  it.each([
+    ['Sr. Kite Designer', 'Senior Kite Designer, Festival Displays (Remote - US)'],
+    ['VP Kites', 'Vice President of Kites'],
+    ['Workshop Manager, Lanterns', 'Workshop Manager, Kites'],
+    ['Platform Lead', 'Unknown role'],
+  ])('keeps the only role there open when mail names "%s" and it is "%s"', (named, roleTitle) => {
+    seedApp({ roleTitle });
+    mail({ classification: 'Follow-up Required', positionTitle: named });
+    expect(quietIds()).toEqual([]);
+  });
+
+  it('keeps a role open when mail names it without its team, even if an old role had that title', () => {
+    seedApp({ roleTitle: 'Senior Kite Designer, Festivals' });
+    seedApp({ id: 'old', roleTitle: 'Senior Kite Designer', status: 'rejected' });
+    mail({ classification: 'Follow-up Required', positionTitle: 'Senior Kite Designer' });
+    expect(quietIds()).toEqual([]);
+  });
+
+  it.each([
+    ['Sr. Kite Designer', 'Senior Kite Designer'],
+    ['VP Kites', 'Vice President, Kites'],
+    ['Kite Designer 2', 'Kite Designer II'],
+    ['Kite Designer, Senior', 'Senior Kite Designer'],
+    ['Front-end Kite Engineer', 'Frontend Kite Engineer'],
+    ['Kite Designer & Builder', 'Kite Designer and Builder'],
+    ['Kite Designer', 'Kite Designer, Festivals'],
+    ['Kite Designer (Remote - US)', 'Kite Designer, Festivals'],
+    ['Kite Designer (Hybrid)', 'Kite Designer (Contract)'],
+    ['Unknown role', 'Kite Designer'],
+  ])('keeps "%s" open when mail names it as an old rejected role did: "%s"', (live, old) => {
+    for (const [roleTitle, named] of [[live, old], [old, live]]) {
+      seedApp({ id: roleTitle, roleTitle });
+      seedApp({ id: 'old', roleTitle: named, status: 'rejected' });
+      mail({ id: named, classification: 'Follow-up Required', positionTitle: named });
+      expect(quietIds()).toEqual([]);
+      db.delete(schema.applications).run();
+    }
+  });
+
+  it('keeps a role open when the subject names it too', () => {
+    seedApp({ roleTitle: 'Workshop Manager, Kites' });
+    seedApp({ id: 'lanterns', roleTitle: 'Workshop Manager, Lanterns', status: 'rejected' });
+    mail({ classification: 'Other', positionTitle: 'Workshop Manager, Lanterns', subject: 'From Workshop Manager, Lanterns to Workshop Manager, Kites' });
+    expect(quietIds()).toEqual([]);
+  });
+
+  it('keeps a role open when the named title is at a company that only shares a word', () => {
+    seedApp({ company: 'Borealis Inc', roleTitle: 'Workshop Manager, Kites' });
+    seedApp({ id: 'lanterns', company: 'Borealis Health', roleTitle: 'Workshop Manager, Lanterns', status: 'rejected' });
+    mail({ classification: 'Other', positionTitle: 'Workshop Manager, Lanterns' });
+    expect(quietIds()).toEqual([]);
+  });
+
+  it('counts a booking with your contact even when another role has its title', () => {
+    seedApp({ roleTitle: 'Workshop Manager, Kites' });
+    seedContact();
+    seedApp({ id: 'lanterns', roleTitle: 'Workshop Manager, Lanterns', status: 'rejected' });
+    mail({ classification: 'Scheduling', positionTitle: 'Workshop Manager, Lanterns', fromEmail: 'no-reply@calendar.example', subject: 'Intro call with Lena Ortiz' });
+    expect(quietIds()).toEqual([]);
   });
 
   it('an email you linked to one role says nothing about another', () => {
