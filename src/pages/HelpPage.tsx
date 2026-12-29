@@ -129,12 +129,13 @@ export default function HelpPage() {
         <p>
           When a role is at Recruiter screen and you haven&apos;t been in touch for three business
           days, <strong>Due actions</strong> shows a <strong>Ping recruiter</strong> card. After
-          you write to them, click <strong>I followed up</strong>. The card stays away until that
-          recruiter replies.
+          you write to them, click <strong>I followed up</strong>. You won&apos;t be reminded about that
+          recruiter again until they reply.
         </p>
         <p>
           Forward their reply and the app notices it. If they replied another way, such as by
           phone, find them on <strong>Contacts</strong> and click <strong>They replied</strong>.
+          The button appears after you click <strong>I followed up</strong>.
         </p>
         <Screenshot
           file="they-replied.png"
@@ -144,8 +145,8 @@ export default function HelpPage() {
         />
         <p>
           <strong>Contact next actions</strong> on Today lists the next step for each contact. When
-          the date of a meeting or call in that step passes, Today reminds you to follow up. By
-          default, that is three business days later. To change the number of days, go to{' '}
+          a step names a meeting or call and its date passes, Today tells you when to follow up. By
+          default, the follow-up is due three business days after that date. To change the number of days, go to{' '}
           <strong>Settings → Follow-ups</strong>.
         </p>
         <Screenshot
@@ -173,15 +174,19 @@ export default function HelpPage() {
 
       <Section title="6. Archiving">
         <p>
-          When a role goes nowhere, click <strong>Archive</strong> on its card under{' '}
+          When a role goes nowhere, click <strong>Archive</strong> on the contact&apos;s card under{' '}
           <strong>Contact next actions</strong>, or set its <strong>Pipeline status</strong> to
           Ghosted / Archived. Archiving never deletes anything.
+          A role you archive yourself stays archived until you change its{' '}
+          <strong>Pipeline status</strong> on Applications.
         </p>
         <p>
           To archive quiet roles automatically, go to <strong>Settings → Auto-archive</strong>. It
-          is off until you turn it on, and it only touches Saved and Applied roles. Before you save,
-          it lists the roles it is about to archive. For seven days after a role is auto-archived,
-          you can click <strong>Restore</strong> on Today. A new email about the role also reopens it.
+          is off until you turn it on, it only touches Saved and Applied roles, and you choose how
+          many days without activity counts as quiet. Before you save,
+          it lists the roles it is about to archive. To undo it within seven days,
+          open <strong>Auto-archived this week</strong> on Today and click <strong>Restore</strong>.
+          A new email about an auto-archived role usually reopens it too.
         </p>
         <Screenshot
           file="auto-archived.png"
@@ -208,7 +213,9 @@ export default function HelpPage() {
         <p>
           <strong>Email on the wrong application, or on none.</strong> Open it on Inbound Emails and
           pick the right role under <strong>Linked application</strong>. To remove the link, click{' '}
-          <strong>Unlink</strong>.
+          <strong>Unlink</strong>. This doesn&apos;t change either application&apos;s status. If the
+          email already updated the wrong one, correct its <strong>Pipeline status</strong> on
+          Applications.
         </p>
         <Screenshot
           file="linked-application.png"
