@@ -33,6 +33,21 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+// Files live in public/help-images, not public/help: a folder named like the
+// /help route would make the static server redirect it. All data shown is invented.
+function Screenshot({ file, alt, width, height }: { file: string; alt: string; width: number; height: number }) {
+  return (
+    <img
+      src={`/help-images/${file}`}
+      alt={alt}
+      width={width}
+      height={height}
+      loading="lazy"
+      className="max-w-full h-auto border rounded-lg"
+    />
+  );
+}
+
 export default function HelpPage() {
   return (
     <div className="max-w-3xl mx-auto space-y-8">
@@ -51,7 +66,6 @@ export default function HelpPage() {
       <QuickStartPanel />
 
       <Section title="1. Getting emails in">
-        {/* screenshot: forwarding an email to the inbound address */}
         <p>
           Forward the email to <code className="font-mono text-xs">{INBOUND_ADDRESS}</code> from
           Outlook, Gmail, Apple Mail, or your phone, using the same address you sign in with:
@@ -65,26 +79,44 @@ export default function HelpPage() {
           rejections. For a role with no email trail, add it with <strong>New application</strong>{' '}
           on Applications.
         </p>
+        <p>Your forwarded emails show up on <strong>Inbound Emails</strong>, each with a classification:</p>
+        <Screenshot
+          file="inbound-emails.png"
+          alt="Inbound Emails list with four forwarded emails labeled Interview Request, Recruiter Outreach, Application Confirmation, and Rejection."
+          width={419}
+          height={544}
+        />
       </Section>
 
       <Section title="2. Goals">
-        {/* screenshot: Settings → Job search goals */}
         <p>
           <strong>Settings → Job search goals</strong> holds your daily, weekly, and monthly
           application targets. Today shows your progress against them, and the AI brief mentions
           when you&apos;re behind. Days run on Pacific time; weeks start Monday.
         </p>
+        <Screenshot
+          file="goals.png"
+          alt="Job search goals in Settings, with Daily, Weekly, and Monthly boxes and a Save goals button."
+          width={696}
+          height={256}
+        />
       </Section>
 
       <Section title="3. Today">
-        {/* screenshot: Today page */}
         <p>
           <strong>Due actions</strong> lists what needs doing now, such as interview prep and
           recruiter follow-ups. Use <strong>Dismiss</strong> to hide one for this visit.
         </p>
+        <Screenshot
+          file="due-actions.png"
+          alt="Due actions on Today: a Ping recruiter card with I followed up and Dismiss buttons, and an Interview prep card."
+          width={776}
+          height={256}
+        />
         <p>
           <strong>AI pipeline automation → Pending approvals</strong> holds changes the AI
-          wasn&apos;t sure enough to make on its own. <strong>Approve</strong> applies the change;{' '}
+          wasn&apos;t sure enough to make on its own. <strong>Approve</strong> (or{' '}
+          <strong>Create application</strong>, for a new role) applies the change;{' '}
           <strong>Reject</strong> drops it.
         </p>
         <p>
@@ -93,13 +125,73 @@ export default function HelpPage() {
         </p>
       </Section>
 
-      <Section title="4. Preparing">
-        {/* screenshot: Upcoming interviews on Today */}
+      <Section title="4. Following up">
+        <p>
+          When a role is at Recruiter screen and you haven&apos;t been in touch for three business
+          days, <strong>Due actions</strong> shows a <strong>Ping recruiter</strong> card. After
+          you write to them, click <strong>I followed up</strong>. The card stays away until that
+          recruiter replies.
+        </p>
+        <p>
+          Forward their reply and the app notices it. If they replied another way, such as by
+          phone, find them on <strong>Contacts</strong> and click <strong>They replied</strong>.
+        </p>
+        <Screenshot
+          file="they-replied.png"
+          alt="A contact marked as followed up and waiting for their reply, with a They replied button."
+          width={776}
+          height={246}
+        />
+        <p>
+          <strong>Contact next actions</strong> on Today lists the next step for each contact. When
+          the date of a meeting or call in that step passes, Today reminds you to follow up. By
+          default, that is three business days later. To change the number of days, go to{' '}
+          <strong>Settings → Follow-ups</strong>.
+        </p>
+        <Screenshot
+          file="contact-next-actions.png"
+          alt="Contact next actions on Today: a past call marked Follow-up overdue, with an update link and an Archive button."
+          width={776}
+          height={244}
+        />
+      </Section>
+
+      <Section title="5. Preparing">
         <p>
           <strong>Upcoming interviews</strong> lists applications at Interviewing or Final round
           with an interview in the next two weeks, or with no date set yet. The date comes from the invite or scheduling
           email. If it&apos;s wrong or missing, click the application on Applications and set{' '}
           <strong>Interview date</strong> and <strong>Pipeline status</strong>.
+        </p>
+        <Screenshot
+          file="upcoming-interviews.png"
+          alt="Upcoming interviews on Today, listing two roles with interview dates and times."
+          width={776}
+          height={212}
+        />
+      </Section>
+
+      <Section title="6. Archiving">
+        <p>
+          When a role goes nowhere, click <strong>Archive</strong> on its card under{' '}
+          <strong>Contact next actions</strong>, or set its <strong>Pipeline status</strong> to
+          Ghosted / Archived. Archiving never deletes anything.
+        </p>
+        <p>
+          To archive quiet roles automatically, go to <strong>Settings → Auto-archive</strong>. It
+          is off until you turn it on, and it only touches Saved and Applied roles. Before you save,
+          it lists the roles it is about to archive. For seven days after a role is auto-archived,
+          you can click <strong>Restore</strong> on Today. A new email about the role also reopens it.
+        </p>
+        <Screenshot
+          file="auto-archived.png"
+          alt="The Auto-archived this week list on Today, with a Restore button next to each role."
+          width={776}
+          height={207}
+        />
+        <p>
+          <strong>Applications</strong> hides rejected and archived roles. To see them, select{' '}
+          <strong>Show rejected &amp; archived</strong>.
         </p>
       </Section>
 
@@ -112,6 +204,21 @@ export default function HelpPage() {
         <p>
           <strong>Wrong company or role.</strong> Click the application on Applications and fix
           it.
+        </p>
+        <p>
+          <strong>Email on the wrong application, or on none.</strong> Open it on Inbound Emails and
+          pick the right role under <strong>Linked application</strong>. To remove the link, click{' '}
+          <strong>Unlink</strong>.
+        </p>
+        <Screenshot
+          file="linked-application.png"
+          alt="The Linked application menu on an email, set to a role, with an Unlink link under it."
+          width={548}
+          height={95}
+        />
+        <p>
+          <strong>An application disappeared.</strong> It may be rejected or archived. On
+          Applications, select <strong>Show rejected &amp; archived</strong>.
         </p>
         <p>
           <strong>Email classified as Other.</strong> Open it on Inbound Emails and click{' '}
