@@ -584,7 +584,10 @@ export function createApplicationFromEmail(
         status: 'rejected',
         details: { reason: 'duplicate_detected', duplicateApplicationId: duplicateId },
       }),
-      changes: { duplicateApplicationId: duplicateId },
+      changes: {
+        duplicateApplicationId: duplicateId,
+        ...(dup ? { duplicateOf: `${dup.company} / ${dup.roleTitle}` } : {}),
+      },
       message: formatAutomationActionMessage({
         actionType: 'create_application',
         success: false,

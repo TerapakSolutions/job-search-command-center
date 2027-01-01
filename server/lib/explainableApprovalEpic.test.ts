@@ -186,7 +186,7 @@ describe('approving a create-application suggestion that cannot create anything'
 
     expect(result).toMatchObject({
       success: false,
-      changes: { duplicateApplicationId: appId },
+      changes: { duplicateApplicationId: appId, duplicateOf: 'Globex / Engineer' },
     });
     expect(t.apps()).toHaveLength(1);
     expect(t.approvalRow().status).toBe('pending');

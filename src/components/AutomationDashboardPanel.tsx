@@ -21,11 +21,14 @@ function isCreateApplicationApproval(approval: PendingApprovalEntry): boolean {
   return approval.actionType === 'create_application_suggestion';
 }
 
-// The suggestion is still pending after this, so say what to do with it.
-function createFailureMessage(result: AutomationActionResult): string {
-  return result.changes.duplicateApplicationId
-    ? 'No application was created: you already have this one. Select Reject to clear this suggestion.'
-    : "No application was created: this email doesn't name the company. Add it with New application on Applications, then select Reject to clear this suggestion.";
+// The suggestion is still pending after this, so say what to do with it. The
+// match is by company and role wording, so it can be a different job.
+function createFailureMessage({ changes }: AutomationActionResult): string {
+  if (changes.duplicateApplicationId) {
+    const match = typeof changes.duplicateOf === 'string' ? ` (${changes.duplicateOf})` : '';
+    return `No application was created: this looks like one you already have${match}. If it's the same job, select Reject to clear this suggestion. If not, add it with New application on Applications.`;
+  }
+  return "No application was created: we couldn't identify the company in this email. Add it with New application on Applications, then select Reject to clear this suggestion.";
 }
 
 export default function AutomationDashboardPanel() {
@@ -34,10 +37,7 @@ export default function AutomationDashboardPanel() {
   const [loading, setLoading] = useState(!demoMode);
   const [error, setError] = useState<string | null>(null);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
-  const [createFailure, setCreateFailure] = useState<{
-    approvalId: string;
-    message: string;
-  } | null>(null);
+  const [createFailures, setCreateFailures] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     if (demoMode) return;
@@ -62,12 +62,13 @@ export default function AutomationDashboardPanel() {
     decision: 'approved' | 'rejected',
   ) => {
     setResolvingId(approval.id);
-    setCreateFailure(null);
+    setCreateFailures((prev) => ({ ...prev, [approval.id]: '' }));
     try {
       if (decision === 'approved') {
         const result = await approvePendingAutomation(approval.id);
         if (!result.success && isCreateApplicationApproval(approval)) {
-          setCreateFailure({ approvalId: approval.id, message: createFailureMessage(result) });
+          const message = createFailureMessage(result);
+          setCreateFailures((prev) => ({ ...prev, [approval.id]: message }));
           return;
         }
       } else {
@@ -168,9 +169,9 @@ export default function AutomationDashboardPanel() {
                     </p>
                   </>
                 )}
-                {createFailure?.approvalId === approval.id && (
+                {createFailures[approval.id] && (
                   <p role="alert" className="text-xs text-red-700 mt-1">
-                    {createFailure.message}
+                    {createFailures[approval.id]}
                   </p>
                 )}
                 <div className="flex gap-2 mt-2">

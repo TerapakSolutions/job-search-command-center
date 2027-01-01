@@ -137,25 +137,34 @@ describe('AutomationDashboardPanel pending approvals', () => {
     jest.mocked(client.approvePendingAutomation).mockResolvedValue(approveResult({}));
     renderWith([approval({}), approval({ id: 'approval-2', emailSubject: 'Another email' })]);
 
-    fireEvent.click((await screen.findAllByRole('button', { name: /create application/i }))[0]);
+    const buttons = await screen.findAllByRole('button', { name: /create application/i });
+    fireEvent.click(buttons[0]);
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toMatch(/no application was created/i);
-    expect(alert.textContent).toMatch(/company/i);
+    expect(alert.textContent).toMatch(/couldn't identify the company/i);
     expect(alert.closest('li')?.textContent).toContain('Thanks for applying to Acme!');
     // Both cards are still there to act on.
     expect(screen.getAllByRole('button', { name: /create application/i })).toHaveLength(2);
+
+    // A second failure doesn't replace the first card's message.
+    fireEvent.click(buttons[1]);
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
   });
 
-  it('says the application already exists when that is the reason', async () => {
+  it('names the application it matched, without saying it is certainly the same job', async () => {
     jest
       .mocked(client.approvePendingAutomation)
-      .mockResolvedValue(approveResult({ changes: { duplicateApplicationId: 'app-1' } }));
+      .mockResolvedValue(approveResult({
+          changes: { duplicateApplicationId: 'app-1', duplicateOf: 'Globex / Unknown role' },
+        }));
     renderWith([approval({})]);
 
     fireEvent.click(await screen.findByRole('button', { name: /create application/i }));
 
-    expect((await screen.findByRole('alert')).textContent).toMatch(/already have/i);
+    expect((await screen.findByRole('alert')).textContent).toMatch(
+      /looks like one you already have \(Globex \/ Unknown role\)/,
+    );
   });
 
   it('a created application shows no warning and reloads the list', async () => {
