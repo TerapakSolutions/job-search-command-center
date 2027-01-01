@@ -26,7 +26,7 @@ function isCreateApplicationApproval(approval: PendingApprovalEntry): boolean {
 function createFailureMessage({ changes }: AutomationActionResult): string {
   if (changes.duplicateApplicationId) {
     const match = typeof changes.duplicateOf === 'string' ? ` (${changes.duplicateOf})` : '';
-    return `No application was created: this looks like one you already have${match}. If it's the same job, select Reject to clear this suggestion. If not, add it with New application on Applications.`;
+    return `No application was created: this looks like one you already have${match}. If it's a different job, add it with New application on Applications first. Then select Reject to clear this suggestion.`;
   }
   return "No application was created: we couldn't identify the company in this email. Add it with New application on Applications, then select Reject to clear this suggestion.";
 }
