@@ -141,6 +141,12 @@ describe('recording spend', () => {
     expect(spent()).toBe(4500); // the reservation was settled to the real cost
   });
 
+  it('records a call made in 2027 at the 2027 rate', async () => {
+    jest.setSystemTime(new Date('2027-01-05T20:00:00Z'));
+    await expect(call()).resolves.toBe('hello');
+    expect(spent()).toBe(9000); // 1000 in × 1.5 + (100 + 900) out × 7.5
+  });
+
   it('records a call that was cut off at the token cap (it is still billed)', async () => {
     fetchMock.mockResolvedValue(vertexOk({ promptTokenCount: 1000, candidatesTokenCount: 100, thoughtsTokenCount: 900 }, 'MAX_TOKENS'));
     await expect(call()).resolves.toBeNull();
