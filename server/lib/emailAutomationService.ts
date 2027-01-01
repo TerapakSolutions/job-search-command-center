@@ -2233,10 +2233,17 @@ export function resolvePendingApproval(
   });
 
   const timestamp = nowIso();
-  db.update(emailAutomationPendingApprovals)
-    .set({ status: decision, resolvedAt: timestamp })
-    .where(eq(emailAutomationPendingApprovals.id, approvalId))
-    .run();
+  const markResolved = () =>
+    db
+      .update(emailAutomationPendingApprovals)
+      .set({ status: decision, resolvedAt: timestamp })
+      .where(eq(emailAutomationPendingApprovals.id, approvalId))
+      .run();
+  // Creating an application can fail (no company in the email, or it already
+  // exists), so that approval is only resolved once the application is saved.
+  if (decision === 'rejected' || approval.approvalType !== 'create_application_suggestion') {
+    markResolved();
+  }
 
   const auditDetails = {
     pendingApprovalId: approvalId,
@@ -2277,6 +2284,9 @@ export function resolvePendingApproval(
       allowMissingRole: true,
     });
     if (!createResult) return null;
+    // Still pending, and createApplicationFromEmail has logged why.
+    if (!createResult.success) return createResult;
+    markResolved();
     recordAuditLog(db, {
       userId,
       inboundEmailId: approval.inboundEmailId,

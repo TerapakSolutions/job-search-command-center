@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import AutomationDashboardPanel from './AutomationDashboardPanel';
 import * as client from '../api/emailAutomationClient';
@@ -119,5 +119,62 @@ describe('AutomationDashboardPanel pending approvals', () => {
     expect(screen.getByRole('button', { name: /^approve$/i })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /create application/i })).toBeNull();
     expect(screen.getByText(/Save the recruiter as a contact/)).toBeTruthy();
+  });
+
+  function approveResult(overrides: Record<string, unknown>) {
+    return {
+      success: false,
+      actionType: 'create_application',
+      confidence: 95,
+      auditLogId: 'audit-1',
+      changes: {},
+      message: 'Duplicate application skipped: company must be identified',
+      ...overrides,
+    };
+  }
+
+  it('says why no application was created, on the card that was clicked', async () => {
+    jest.mocked(client.approvePendingAutomation).mockResolvedValue(approveResult({}));
+    renderWith([approval({}), approval({ id: 'approval-2', emailSubject: 'Another email' })]);
+
+    fireEvent.click((await screen.findAllByRole('button', { name: /create application/i }))[0]);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/no application was created/i);
+    expect(alert.textContent).toMatch(/company/i);
+    expect(alert.closest('li')?.textContent).toContain('Thanks for applying to Acme!');
+    // Both cards are still there to act on.
+    expect(screen.getAllByRole('button', { name: /create application/i })).toHaveLength(2);
+  });
+
+  it('says the application already exists when that is the reason', async () => {
+    jest
+      .mocked(client.approvePendingAutomation)
+      .mockResolvedValue(approveResult({ changes: { duplicateApplicationId: 'app-1' } }));
+    renderWith([approval({})]);
+
+    fireEvent.click(await screen.findByRole('button', { name: /create application/i }));
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/already have/i);
+  });
+
+  it('a created application shows no warning and reloads the list', async () => {
+    jest
+      .mocked(client.approvePendingAutomation)
+      .mockResolvedValue(approveResult({ success: true, changes: { applicationId: 'app-1' } }));
+    renderWith([approval({})]);
+    const button = await screen.findByRole('button', { name: /create application/i });
+    jest.mocked(client.fetchAutomationDashboard).mockResolvedValue({
+      recentActions: [],
+      attentionApplications: [],
+      pendingApprovals: [],
+    });
+
+    fireEvent.click(button);
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /create application/i })).toBeNull(),
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
