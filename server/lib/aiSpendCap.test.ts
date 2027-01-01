@@ -35,6 +35,14 @@ function vertexOk(usage?: Usage, finishReason = 'STOP') {
 }
 
 beforeEach(() => {
+  // Expected costs below use the 2026 rate, so "now" is a 2026 day. Only Date is faked.
+  jest.useFakeTimers({
+    now: new Date('2026-12-18T20:00:00Z'),
+    doNotFake: [
+      'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate',
+      'nextTick', 'queueMicrotask', 'performance', 'hrtime',
+    ],
+  });
   process.env = {
     ...saved,
     AI_PROVIDER: 'gemini',
@@ -55,6 +63,7 @@ beforeEach(() => {
   registerAiSpendLedger(createTestDb());
 });
 afterEach(() => {
+  jest.useRealTimers();
   process.env = { ...saved };
   jest.restoreAllMocks();
 });
@@ -130,6 +139,12 @@ describe('recording spend', () => {
   it('records the cost of a call, thoughts included', async () => {
     await expect(call()).resolves.toBe('hello');
     expect(spent()).toBe(4500); // the reservation was settled to the real cost
+  });
+
+  it('records a call made in 2027 at the 2027 rate', async () => {
+    jest.setSystemTime(new Date('2027-01-05T20:00:00Z'));
+    await expect(call()).resolves.toBe('hello');
+    expect(spent()).toBe(9000); // 1000 in × 1.5 + (100 + 900) out × 7.5
   });
 
   it('records a call that was cut off at the token cap (it is still billed)', async () => {
