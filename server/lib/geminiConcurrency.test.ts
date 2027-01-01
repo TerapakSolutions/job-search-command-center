@@ -46,6 +46,14 @@ const ok = () => ({
 });
 
 beforeEach(() => {
+  // Expected costs below use the 2026 rate, so "now" is a 2026 day. Only Date is faked.
+  jest.useFakeTimers({
+    now: new Date('2026-12-18T20:00:00Z'),
+    doNotFake: [
+      'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate',
+      'nextTick', 'queueMicrotask', 'performance', 'hrtime',
+    ],
+  });
   process.env = {
     ...saved,
     AI_PROVIDER: 'gemini',
@@ -67,6 +75,7 @@ beforeEach(() => {
   registerAiSpendLedger(createTestDb());
 });
 afterEach(() => {
+  jest.useRealTimers();
   process.env = { ...saved };
   jest.restoreAllMocks();
 });
