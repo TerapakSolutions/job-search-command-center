@@ -220,4 +220,40 @@ describe('approving a create-application suggestion that cannot create anything'
     expect(resolvePendingApproval(t.db, t.userId, t.approvalId, 'approved')).toBeNull();
     expect(t.apps()).toHaveLength(1);
   });
+
+  it('closes when the email was deleted, because no later try can work', () => {
+    const t = setup({ companyName: 'Globex', positionTitle: 'Engineer' });
+    t.db
+      .update(inboundEmails)
+      .set({ deletedAt: '2026-07-02T10:00:00.000Z' })
+      .where(eq(inboundEmails.id, t.emailId))
+      .run();
+
+    expect(resolvePendingApproval(t.db, t.userId, t.approvalId, 'approved')).toBeNull();
+
+    expect(t.apps()).toHaveLength(0);
+    expect(listPendingApprovalsForUser(t.db, t.userId)).toHaveLength(0);
+  });
+
+  it('keeps one suggestion, with the newest details, when the email is analyzed again', () => {
+    const t = setup({ companyName: null, positionTitle: null });
+    resolvePendingApproval(t.db, t.userId, t.approvalId, 'approved');
+
+    applySafeAutomationRules(t.db, t.userId, t.emailId, { skipCompletedActions: true });
+
+    const pending = listPendingApprovalsForUser(t.db, t.userId);
+    expect(pending.map((row) => row.id)).toEqual([t.approvalId]);
+    expect(pending[0].suggestedAction).toMatch(/Identify the company and role/);
+  });
+
+  it('suggests again after the earlier suggestion was rejected', () => {
+    const t = setup({ companyName: null, positionTitle: null });
+    resolvePendingApproval(t.db, t.userId, t.approvalId, 'rejected');
+
+    applySafeAutomationRules(t.db, t.userId, t.emailId);
+
+    const pending = listPendingApprovalsForUser(t.db, t.userId);
+    expect(pending).toHaveLength(1);
+    expect(pending[0].id).not.toBe(t.approvalId);
+  });
 });
