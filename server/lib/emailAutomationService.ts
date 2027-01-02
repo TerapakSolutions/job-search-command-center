@@ -295,6 +295,40 @@ export function queueProcessingApproval(
     autoApprovalThreshold: input.autoApprovalThreshold,
   });
 
+  const suggestion = {
+    applicationId: input.applicationId ?? null,
+    proposedStatus: input.proposedStatus,
+    currentStatus: input.currentStatus ?? null,
+    confidence: input.confidence,
+    reason: approvalDetails.reasonMessage,
+    suggestedAction: approvalDetails.suggestedAction,
+    detailsJson: serializeApprovalReasonDetails(approvalDetails),
+  };
+
+  // A failed create leaves its suggestion pending, so analyzing the email again
+  // updates that one. A second could create the application twice.
+  if (input.approvalType === 'create_application_suggestion') {
+    const existing = db
+      .select({ id: emailAutomationPendingApprovals.id })
+      .from(emailAutomationPendingApprovals)
+      .where(
+        and(
+          eq(emailAutomationPendingApprovals.userId, input.userId),
+          eq(emailAutomationPendingApprovals.inboundEmailId, input.inboundEmailId),
+          eq(emailAutomationPendingApprovals.approvalType, input.approvalType),
+          eq(emailAutomationPendingApprovals.status, 'pending'),
+        ),
+      )
+      .all()[0];
+    if (existing) {
+      db.update(emailAutomationPendingApprovals)
+        .set(suggestion)
+        .where(eq(emailAutomationPendingApprovals.id, existing.id))
+        .run();
+      return existing.id;
+    }
+  }
+
   const approvalId = createId();
   const timestamp = nowIso();
   db.insert(emailAutomationPendingApprovals)
@@ -303,13 +337,7 @@ export function queueProcessingApproval(
       userId: input.userId,
       inboundEmailId: input.inboundEmailId,
       approvalType: input.approvalType,
-      applicationId: input.applicationId ?? null,
-      proposedStatus: input.proposedStatus,
-      currentStatus: input.currentStatus ?? null,
-      confidence: input.confidence,
-      reason: approvalDetails.reasonMessage,
-      suggestedAction: approvalDetails.suggestedAction,
-      detailsJson: serializeApprovalReasonDetails(approvalDetails),
+      ...suggestion,
       status: 'pending',
       createdAt: timestamp,
     })
@@ -584,7 +612,10 @@ export function createApplicationFromEmail(
         status: 'rejected',
         details: { reason: 'duplicate_detected', duplicateApplicationId: duplicateId },
       }),
-      changes: { duplicateApplicationId: duplicateId },
+      changes: {
+        duplicateApplicationId: duplicateId,
+        ...(dup ? { duplicateOf: `${dup.company} / ${dup.roleTitle}` } : {}),
+      },
       message: formatAutomationActionMessage({
         actionType: 'create_application',
         success: false,
@@ -643,6 +674,20 @@ export function createApplicationFromEmail(
       createdAt: timestamp,
       updatedAt: timestamp,
     })
+    .run();
+
+  // Any suggestion to create it is now done, whichever way it was created.
+  // Left pending, approving one could add a second application.
+  db.update(emailAutomationPendingApprovals)
+    .set({ status: 'approved', resolvedAt: timestamp })
+    .where(
+      and(
+        eq(emailAutomationPendingApprovals.userId, userId),
+        eq(emailAutomationPendingApprovals.inboundEmailId, emailId),
+        eq(emailAutomationPendingApprovals.approvalType, 'create_application_suggestion'),
+        eq(emailAutomationPendingApprovals.status, 'pending'),
+      ),
+    )
     .run();
 
   const auditLogId = recordAuditLog(db, {
@@ -2233,10 +2278,17 @@ export function resolvePendingApproval(
   });
 
   const timestamp = nowIso();
-  db.update(emailAutomationPendingApprovals)
-    .set({ status: decision, resolvedAt: timestamp })
-    .where(eq(emailAutomationPendingApprovals.id, approvalId))
-    .run();
+  const markResolved = () =>
+    db
+      .update(emailAutomationPendingApprovals)
+      .set({ status: decision, resolvedAt: timestamp })
+      .where(eq(emailAutomationPendingApprovals.id, approvalId))
+      .run();
+  // Creating an application can fail (no company in the email, or it already
+  // exists), so createApplicationFromEmail resolves that approval once it saves.
+  if (decision === 'rejected' || approval.approvalType !== 'create_application_suggestion') {
+    markResolved();
+  }
 
   const auditDetails = {
     pendingApprovalId: approvalId,
@@ -2276,7 +2328,13 @@ export function resolvePendingApproval(
     const createResult = createApplicationFromEmail(db, userId, approval.inboundEmailId, {
       allowMissingRole: true,
     });
-    if (!createResult) return null;
+    if (!createResult) {
+      // The email was deleted, or its sender is no longer one of their contacts.
+      markResolved();
+      return null;
+    }
+    // Still pending, and createApplicationFromEmail has logged why.
+    if (!createResult.success) return createResult;
     recordAuditLog(db, {
       userId,
       inboundEmailId: approval.inboundEmailId,

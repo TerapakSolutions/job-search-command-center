@@ -1,12 +1,18 @@
 /** @jest-environment node */
 import { createTestDb, seedApplication, seedInboundEmail, seedTestUser } from './testDb.js';
 import {
+  createApplicationFromEmail,
   listPendingApprovalsForUser,
   queueProcessingApproval,
   resolvePendingApproval,
 } from './emailAutomationService.js';
 import { applySafeAutomationRules } from './emailProcessingAutomation.js';
-import { emailAutomationAuditLog } from '../db/schema.js';
+import {
+  applications,
+  emailAutomationAuditLog,
+  emailAutomationPendingApprovals,
+  inboundEmails,
+} from '../db/schema.js';
 import { eq } from 'drizzle-orm';
 
 describe('explainable approval workflow', () => {
@@ -115,5 +121,181 @@ describe('explainable approval workflow', () => {
     expect(contact).toBeDefined();
     expect(create!.approvalType).toBe(contact!.approvalType);
     expect(create!.reason).toBe(contact!.reason);
+  });
+});
+
+describe('approving a create-application suggestion that cannot create anything', () => {
+  function setup(email: { companyName: string | null; positionTitle: string | null }) {
+    const db = createTestDb();
+    const userId = seedTestUser(db);
+    const emailId = seedInboundEmail(db, {
+      id: 'email-create',
+      fromEmail: 'no-reply@us.greenhouse-mail.io',
+      classification: 'Application Confirmation',
+      classificationConfidence: 95,
+      subject: 'Thanks for applying!',
+      processedAt: '2026-07-01T10:00:00.000Z',
+      ...email,
+    });
+    const approvalId = queueProcessingApproval(db, {
+      userId,
+      inboundEmailId: emailId,
+      approvalType: 'create_application_suggestion',
+      proposedStatus: 'applied',
+      confidence: 95,
+      reason: 'insufficient_company_role_extraction',
+      reasonCodes: ['no_application_match'],
+    });
+    const approvalRow = () =>
+      db
+        .select()
+        .from(emailAutomationPendingApprovals)
+        .where(eq(emailAutomationPendingApprovals.id, approvalId))
+        .all()[0];
+    const auditStatuses = () =>
+      db
+        .select()
+        .from(emailAutomationAuditLog)
+        .where(eq(emailAutomationAuditLog.inboundEmailId, emailId))
+        .all()
+        .filter((row) => row.actionType === 'create_application')
+        .map((row) => row.status);
+    const apps = () => db.select().from(applications).all();
+    return { db, userId, emailId, approvalId, approvalRow, auditStatuses, apps };
+  }
+
+  it('stays pending when the email names no company, and is not logged as done', () => {
+    const t = setup({ companyName: null, positionTitle: null });
+
+    const result = resolvePendingApproval(t.db, t.userId, t.approvalId, 'approved');
+
+    expect(result).toMatchObject({ success: false, actionType: 'create_application' });
+    expect(t.apps()).toHaveLength(0);
+    expect(t.approvalRow()).toMatchObject({ status: 'pending', resolvedAt: null });
+    expect(t.auditStatuses()).toEqual(['rejected']);
+  });
+
+  it('stays pending when the application already exists, and names it', () => {
+    const t = setup({ companyName: 'Globex', positionTitle: 'Engineer' });
+    const appId = seedApplication(t.db, t.userId, {
+      id: 'app-existing',
+      company: 'Globex',
+      roleTitle: 'Engineer',
+    });
+
+    const result = resolvePendingApproval(t.db, t.userId, t.approvalId, 'approved');
+
+    expect(result).toMatchObject({
+      success: false,
+      changes: { duplicateApplicationId: appId, duplicateOf: 'Globex / Engineer' },
+    });
+    expect(t.apps()).toHaveLength(1);
+    expect(t.approvalRow().status).toBe('pending');
+    expect(t.auditStatuses()).toEqual(['rejected']);
+  });
+
+  it('can still be rejected afterwards', () => {
+    const t = setup({ companyName: null, positionTitle: null });
+    resolvePendingApproval(t.db, t.userId, t.approvalId, 'approved');
+
+    resolvePendingApproval(t.db, t.userId, t.approvalId, 'rejected');
+
+    expect(t.approvalRow().status).toBe('rejected');
+    expect(listPendingApprovalsForUser(t.db, t.userId)).toHaveLength(0);
+  });
+
+  it('creates the application once the company is known, and only once', () => {
+    const t = setup({ companyName: null, positionTitle: null });
+    resolvePendingApproval(t.db, t.userId, t.approvalId, 'approved');
+    t.db
+      .update(inboundEmails)
+      .set({ companyName: 'Globex' })
+      .where(eq(inboundEmails.id, t.emailId))
+      .run();
+
+    const result = resolvePendingApproval(t.db, t.userId, t.approvalId, 'approved');
+
+    expect(result?.success).toBe(true);
+    expect(t.approvalRow().status).toBe('approved');
+    expect(t.approvalRow().resolvedAt).toBeTruthy();
+    expect(resolvePendingApproval(t.db, t.userId, t.approvalId, 'approved')).toBeNull();
+    expect(t.apps()).toHaveLength(1);
+  });
+
+  it('closes when the email was deleted, because no later try can work', () => {
+    const t = setup({ companyName: 'Globex', positionTitle: 'Engineer' });
+    t.db
+      .update(inboundEmails)
+      .set({ deletedAt: '2026-07-02T10:00:00.000Z' })
+      .where(eq(inboundEmails.id, t.emailId))
+      .run();
+
+    expect(resolvePendingApproval(t.db, t.userId, t.approvalId, 'approved')).toBeNull();
+
+    expect(t.apps()).toHaveLength(0);
+    expect(listPendingApprovalsForUser(t.db, t.userId)).toHaveLength(0);
+  });
+
+  it('keeps one suggestion, with the newest details, when the email is analyzed again', () => {
+    const t = setup({ companyName: null, positionTitle: null });
+    resolvePendingApproval(t.db, t.userId, t.approvalId, 'approved');
+
+    applySafeAutomationRules(t.db, t.userId, t.emailId, { skipCompletedActions: true });
+
+    const pending = listPendingApprovalsForUser(t.db, t.userId);
+    expect(pending.map((row) => row.id)).toEqual([t.approvalId]);
+    expect(pending[0].suggestedAction).toMatch(/Identify the company and role/);
+  });
+
+  it('suggests again after the earlier suggestion was rejected', () => {
+    const t = setup({ companyName: null, positionTitle: null });
+    resolvePendingApproval(t.db, t.userId, t.approvalId, 'rejected');
+
+    applySafeAutomationRules(t.db, t.userId, t.emailId);
+
+    const pending = listPendingApprovalsForUser(t.db, t.userId);
+    expect(pending).toHaveLength(1);
+    expect(pending[0].id).not.toBe(t.approvalId);
+  });
+
+  // Before one suggestion per email was enforced, analyzing again added more.
+  // With the company only in originalCompany, the duplicate check cannot help.
+  function addOlderSuggestionAndNameCompany(t: ReturnType<typeof setup>) {
+    const row = t.approvalRow();
+    t.db.insert(emailAutomationPendingApprovals).values({ ...row, id: 'older-approval' }).run();
+    t.db
+      .update(inboundEmails)
+      .set({ originalCompany: 'Globex' })
+      .where(eq(inboundEmails.id, t.emailId))
+      .run();
+  }
+
+  it('closes every suggestion for the email once one is approved', () => {
+    const t = setup({ companyName: null, positionTitle: null });
+    addOlderSuggestionAndNameCompany(t);
+
+    expect(resolvePendingApproval(t.db, t.userId, t.approvalId, 'approved')?.success).toBe(true);
+
+    expect(listPendingApprovalsForUser(t.db, t.userId)).toHaveLength(0);
+    expect(resolvePendingApproval(t.db, t.userId, 'older-approval', 'approved')).toBeNull();
+    expect(t.apps()).toHaveLength(1);
+  });
+
+  it('closes the suggestions when the application is created from the email page', () => {
+    const t = setup({ companyName: null, positionTitle: null });
+    addOlderSuggestionAndNameCompany(t);
+    const other = queueProcessingApproval(t.db, {
+      userId: t.userId,
+      inboundEmailId: t.emailId,
+      approvalType: 'draft_reply',
+      proposedStatus: 'applied',
+      confidence: 95,
+      reason: 'draft_reply',
+    });
+
+    createApplicationFromEmail(t.db, t.userId, t.emailId, { allowMissingRole: true });
+
+    expect(listPendingApprovalsForUser(t.db, t.userId).map((row) => row.id)).toEqual([other]);
+    expect(t.apps()).toHaveLength(1);
   });
 });

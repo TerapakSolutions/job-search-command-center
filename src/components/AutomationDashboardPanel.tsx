@@ -10,6 +10,7 @@ import { isDemoMode } from '../api/persistence';
 import { approvalTypeLabel } from '../lib/approvalDisplay';
 import { auditActionLabel } from '../lib/auditActionLabel';
 import type {
+  AutomationActionResult,
   AutomationDashboardSummary,
   PendingApprovalEntry,
 } from '../types/emailAutomation';
@@ -20,12 +21,23 @@ function isCreateApplicationApproval(approval: PendingApprovalEntry): boolean {
   return approval.actionType === 'create_application_suggestion';
 }
 
+// The suggestion is still pending after this, so say what to do with it. The
+// match is by company and role wording, so it can be a different job.
+function createFailureMessage({ changes }: AutomationActionResult): string {
+  if (changes.duplicateApplicationId) {
+    const match = typeof changes.duplicateOf === 'string' ? ` (${changes.duplicateOf})` : '';
+    return `No application was created: this looks like one you already have${match}. If it's a different job, add it with New application on Applications first. Then select Reject to clear this suggestion.`;
+  }
+  return "No application was created: we couldn't identify the company in this email. Add it with New application on Applications, then select Reject to clear this suggestion.";
+}
+
 export default function AutomationDashboardPanel() {
   const demoMode = isDemoMode();
   const [summary, setSummary] = useState<AutomationDashboardSummary | null>(null);
   const [loading, setLoading] = useState(!demoMode);
   const [error, setError] = useState<string | null>(null);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [createFailures, setCreateFailures] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     if (demoMode) return;
@@ -50,9 +62,15 @@ export default function AutomationDashboardPanel() {
     decision: 'approved' | 'rejected',
   ) => {
     setResolvingId(approval.id);
+    setCreateFailures((prev) => ({ ...prev, [approval.id]: '' }));
     try {
       if (decision === 'approved') {
-        await approvePendingAutomation(approval.id);
+        const result = await approvePendingAutomation(approval.id);
+        if (!result.success && isCreateApplicationApproval(approval)) {
+          const message = createFailureMessage(result);
+          setCreateFailures((prev) => ({ ...prev, [approval.id]: message }));
+          return;
+        }
       } else {
         await rejectPendingAutomation(approval.id);
       }
@@ -150,6 +168,11 @@ export default function AutomationDashboardPanel() {
                         ` (needs ${approval.autoApprovalThreshold}%+)`}
                     </p>
                   </>
+                )}
+                {createFailures[approval.id] && (
+                  <p role="alert" className="text-xs text-red-700 mt-1">
+                    {createFailures[approval.id]}
+                  </p>
                 )}
                 <div className="flex gap-2 mt-2">
                   <button
