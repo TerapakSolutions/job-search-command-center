@@ -301,7 +301,11 @@ describe('approving a create-application suggestion that cannot create anything'
 });
 
 describe('approving a proposed move to Applied saves the applied date (#189)', () => {
-  function approveMove(dateApplied: string | null, originalSentAt: string | null) {
+  function approveMove(
+    dateApplied: string | null,
+    originalSentAt: string | null,
+    deletedAt: string | null = null,
+  ) {
     const db = createTestDb();
     const userId = seedTestUser(db);
     const emailId = seedInboundEmail(db, {
@@ -309,7 +313,7 @@ describe('approving a proposed move to Applied saves the applied date (#189)', (
       // 03:00 UTC on Dec 11 is still Dec 10 in Pacific, the app's day.
       receivedAt: '2026-12-11T03:00:00.000Z',
     });
-    db.update(inboundEmails).set({ originalSentAt }).where(eq(inboundEmails.id, emailId)).run();
+    db.update(inboundEmails).set({ originalSentAt, deletedAt }).where(eq(inboundEmails.id, emailId)).run();
     const applicationId = seedApplication(db, userId, {
       id: 'app-applied',
       status: 'saved',
@@ -337,6 +341,10 @@ describe('approving a proposed move to Applied saves the applied date (#189)', (
 
   it('uses the day a forwarded email was first sent', () => {
     expect(approveMove(null, '2026-12-05T18:00:00.000Z')).toBe('2026-12-05');
+  });
+
+  it('still uses it when the email was deleted before approving', () => {
+    expect(approveMove(null, null, '2026-12-12T18:00:00.000Z')).toBe('2026-12-10');
   });
 
   it('never changes a date that is already set', () => {
