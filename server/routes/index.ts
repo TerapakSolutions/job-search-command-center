@@ -59,6 +59,15 @@ function clearAutoArchiveOnMove(body: Record<string, unknown>) {
   };
 }
 
+/**
+ * Adding a role as Applied saves that day (Pacific) when no date is given (#187). A restored backup
+ * keeps the gap: the role was applied to on a day nobody recorded, not today.
+ */
+function appliedDateOnCreate(body: Record<string, unknown>, timestamp: string): string | null {
+  if (body.dateApplied) return String(body.dateApplied);
+  return body.status === 'applied' && body.imported !== true ? pacificDay(new Date(timestamp)) : null;
+}
+
 export function applicationsRouter(db: Db) {
   return createCrudRouter({
     db,
@@ -78,7 +87,7 @@ export function applicationsRouter(db: Db) {
       employmentType: oneOf(EMPLOYMENT_TYPES, body.employmentType),
       agency: optionalText(body.agency),
       submittedDate: optionalText(body.submittedDate),
-      dateApplied: body.dateApplied ? String(body.dateApplied) : null,
+      dateApplied: appliedDateOnCreate(body, timestamp),
       status: String(body.status ?? 'saved'),
       notes: String(body.notes ?? ''),
       interviewDate: body.interviewDate ? String(body.interviewDate) : null,

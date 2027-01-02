@@ -50,22 +50,11 @@ describe('applications: moving a card into Applied saves the applied date (#170)
   });
 
   async function scenario(
-    created: Partial<typeof form>,
+    created: Partial<typeof form> & { imported?: boolean },
     update: Record<string, unknown>,
   ): Promise<string | null> {
-    const db = createTestDb();
-    const userId = seedTestUser(db);
-    const headers = {
-      Cookie: `session=${encodeURIComponent(createSessionToken(userId))}`,
-      'Content-Type': 'application/json',
-    };
+    const { id, db, headers } = await create(created);
     return withServer(db, async (baseUrl) => {
-      const res = await fetch(`${baseUrl}/api/applications`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ ...form, ...created }),
-      });
-      const { id } = (await res.json()) as { id: string };
       const put = await fetch(`${baseUrl}/api/applications/${id}`, {
         method: 'PUT',
         headers,
@@ -78,6 +67,24 @@ describe('applications: moving a card into Applied saves the applied date (#170)
       ).json()) as { dateApplied: string | null };
       expect(returned.dateApplied).toBe(stored.dateApplied);
       return stored.dateApplied;
+    });
+  }
+
+  async function create(created: Partial<typeof form> & { imported?: boolean }) {
+    const db = createTestDb();
+    const userId = seedTestUser(db);
+    const headers = {
+      Cookie: `session=${encodeURIComponent(createSessionToken(userId))}`,
+      'Content-Type': 'application/json',
+    };
+    return withServer(db, async (baseUrl) => {
+      const res = await fetch(`${baseUrl}/api/applications`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ ...form, ...created }),
+      });
+      const { id, dateApplied } = (await res.json()) as { id: string; dateApplied: string | null };
+      return { id, dateApplied, db, headers };
     });
   }
 
@@ -124,10 +131,12 @@ describe('applications: moving a card into Applied saves the applied date (#170)
   });
 
   it('never invents a date when an undated role that is already Applied is edited', async () => {
+    // A restored backup is the way to get one: adding a role as Applied saves the day.
+    const undated = { status: 'applied', imported: true };
     await expect(
-      scenario({ status: 'applied' }, { ...form, status: 'applied', notes: 'Called back' }),
+      scenario(undated, { ...form, status: 'applied', notes: 'Called back' }),
     ).resolves.toBeNull();
-    await expect(scenario({ status: 'applied' }, { status: 'applied' })).resolves.toBeNull();
+    await expect(scenario(undated, { status: 'applied' })).resolves.toBeNull();
   });
 
   it('still lets the form clear the date of a role that is already Applied', async () => {
@@ -137,5 +146,19 @@ describe('applications: moving a card into Applied saves the applied date (#170)
         { ...form, status: 'applied', dateApplied: null },
       ),
     ).resolves.toBeNull();
+  });
+
+  it("saves today's Pacific date when a role is added as Applied with no date (#187)", async () => {
+    expect((await create({ status: 'applied' })).dateApplied).toBe(PACIFIC_DAY);
+  });
+
+  it('keeps the date given when a role is added, and adds none for other stages', async () => {
+    expect((await create({ status: 'applied', dateApplied: '2026-12-01' })).dateApplied).toBe('2026-12-01');
+    expect((await create({ status: 'saved' })).dateApplied).toBeNull();
+    expect((await create({ status: 'recruiter_screen' })).dateApplied).toBeNull();
+  });
+
+  it('invents no date for an undated Applied role restored from a backup', async () => {
+    expect((await create({ status: 'applied', imported: true })).dateApplied).toBeNull();
   });
 });

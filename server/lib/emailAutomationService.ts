@@ -2480,6 +2480,9 @@ export function resolvePendingApproval(
   db.update(applications)
     .set({
       status: approval.proposedStatus,
+      ...(approval.proposedStatus === 'applied' &&
+        !app.dateApplied &&
+        email && { dateApplied: localDateKey(email.originalSentAt ?? email.receivedAt) }),
       notes,
       updatedAt: timestamp,
     })
