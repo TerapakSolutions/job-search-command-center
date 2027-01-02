@@ -676,6 +676,20 @@ export function createApplicationFromEmail(
     })
     .run();
 
+  // Any suggestion to create it is now done, whichever way it was created.
+  // Left pending, approving one could add a second application.
+  db.update(emailAutomationPendingApprovals)
+    .set({ status: 'approved', resolvedAt: timestamp })
+    .where(
+      and(
+        eq(emailAutomationPendingApprovals.userId, userId),
+        eq(emailAutomationPendingApprovals.inboundEmailId, emailId),
+        eq(emailAutomationPendingApprovals.approvalType, 'create_application_suggestion'),
+        eq(emailAutomationPendingApprovals.status, 'pending'),
+      ),
+    )
+    .run();
+
   const auditLogId = recordAuditLog(db, {
     userId,
     inboundEmailId: emailId,
@@ -2271,7 +2285,7 @@ export function resolvePendingApproval(
       .where(eq(emailAutomationPendingApprovals.id, approvalId))
       .run();
   // Creating an application can fail (no company in the email, or it already
-  // exists), so that approval is only resolved once the application is saved.
+  // exists), so createApplicationFromEmail resolves that approval once it saves.
   if (decision === 'rejected' || approval.approvalType !== 'create_application_suggestion') {
     markResolved();
   }
@@ -2315,13 +2329,12 @@ export function resolvePendingApproval(
       allowMissingRole: true,
     });
     if (!createResult) {
-      // The email was deleted or is no longer theirs, so no later try can work.
+      // The email was deleted, or its sender is no longer one of their contacts.
       markResolved();
       return null;
     }
     // Still pending, and createApplicationFromEmail has logged why.
     if (!createResult.success) return createResult;
-    markResolved();
     recordAuditLog(db, {
       userId,
       inboundEmailId: approval.inboundEmailId,

@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import { createTestDb, seedApplication, seedInboundEmail, seedTestUser } from './testDb.js';
 import {
+  createApplicationFromEmail,
   listPendingApprovalsForUser,
   queueProcessingApproval,
   resolvePendingApproval,
@@ -255,5 +256,46 @@ describe('approving a create-application suggestion that cannot create anything'
     const pending = listPendingApprovalsForUser(t.db, t.userId);
     expect(pending).toHaveLength(1);
     expect(pending[0].id).not.toBe(t.approvalId);
+  });
+
+  // Before one suggestion per email was enforced, analyzing again added more.
+  // With the company only in originalCompany, the duplicate check cannot help.
+  function addOlderSuggestionAndNameCompany(t: ReturnType<typeof setup>) {
+    const row = t.approvalRow();
+    t.db.insert(emailAutomationPendingApprovals).values({ ...row, id: 'older-approval' }).run();
+    t.db
+      .update(inboundEmails)
+      .set({ originalCompany: 'Globex' })
+      .where(eq(inboundEmails.id, t.emailId))
+      .run();
+  }
+
+  it('closes every suggestion for the email once one is approved', () => {
+    const t = setup({ companyName: null, positionTitle: null });
+    addOlderSuggestionAndNameCompany(t);
+
+    expect(resolvePendingApproval(t.db, t.userId, t.approvalId, 'approved')?.success).toBe(true);
+
+    expect(listPendingApprovalsForUser(t.db, t.userId)).toHaveLength(0);
+    expect(resolvePendingApproval(t.db, t.userId, 'older-approval', 'approved')).toBeNull();
+    expect(t.apps()).toHaveLength(1);
+  });
+
+  it('closes the suggestions when the application is created from the email page', () => {
+    const t = setup({ companyName: null, positionTitle: null });
+    addOlderSuggestionAndNameCompany(t);
+    const other = queueProcessingApproval(t.db, {
+      userId: t.userId,
+      inboundEmailId: t.emailId,
+      approvalType: 'draft_reply',
+      proposedStatus: 'applied',
+      confidence: 95,
+      reason: 'draft_reply',
+    });
+
+    createApplicationFromEmail(t.db, t.userId, t.emailId, { allowMissingRole: true });
+
+    expect(listPendingApprovalsForUser(t.db, t.userId).map((row) => row.id)).toEqual([other]);
+    expect(t.apps()).toHaveLength(1);
   });
 });
