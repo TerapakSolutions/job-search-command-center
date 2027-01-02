@@ -456,7 +456,9 @@ const storeCreator = (
       clearAllRemote()
         .then(async () => {
           for (const app of parsed.applications ?? []) {
-            const input: ApplicationInput = {
+            // imported: the server must not date an undated Applied role today.
+            const input: ApplicationInput & { imported: true } = {
+              imported: true,
               company: app.company,
               roleTitle: app.roleTitle,
               jobUrl: app.jobUrl,

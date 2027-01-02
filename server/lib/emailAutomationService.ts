@@ -2464,6 +2464,12 @@ export function resolvePendingApproval(
   }
 
   const email = getEmailForUser(db, userId, approval.inboundEmailId);
+  // Read by id: a deleted email (getEmailForUser returns null) still has its dates.
+  const sent = db
+    .select({ originalSentAt: inboundEmails.originalSentAt, receivedAt: inboundEmails.receivedAt })
+    .from(inboundEmails)
+    .where(eq(inboundEmails.id, approval.inboundEmailId))
+    .all()[0];
   const notes = email
     ? appendStageChangeNote(
         app.notes,
@@ -2480,6 +2486,9 @@ export function resolvePendingApproval(
   db.update(applications)
     .set({
       status: approval.proposedStatus,
+      ...(approval.proposedStatus === 'applied' &&
+        !app.dateApplied &&
+        sent && { dateApplied: localDateKey(sent.originalSentAt ?? sent.receivedAt) }),
       notes,
       updatedAt: timestamp,
     })

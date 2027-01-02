@@ -58,3 +58,20 @@ describe('moving a card into Applied (#170)', () => {
     expect(useJobSearchStore.getState().error).toBeNull();
   });
 });
+
+describe('restoring a backup (#187)', () => {
+  it('marks each role as imported, so the server dates no undated Applied role today', async () => {
+    mockApiRequest.mockResolvedValue([]);
+    useJobSearchStore
+      .getState()
+      .importData(JSON.stringify({ applications: [{ ...role, status: 'applied' }], contacts: [] }));
+    await flush();
+    const created = mockApiRequest.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(created?.[0]).toBe('/applications');
+    expect(JSON.parse(created![1].body)).toMatchObject({
+      status: 'applied',
+      dateApplied: null,
+      imported: true,
+    });
+  });
+});

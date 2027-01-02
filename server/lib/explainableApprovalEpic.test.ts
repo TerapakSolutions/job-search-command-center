@@ -299,3 +299,55 @@ describe('approving a create-application suggestion that cannot create anything'
     expect(t.apps()).toHaveLength(1);
   });
 });
+
+describe('approving a proposed move to Applied saves the applied date (#189)', () => {
+  function approveMove(
+    dateApplied: string | null,
+    originalSentAt: string | null,
+    deletedAt: string | null = null,
+  ) {
+    const db = createTestDb();
+    const userId = seedTestUser(db);
+    const emailId = seedInboundEmail(db, {
+      id: 'email-applied',
+      // 03:00 UTC on Dec 11 is still Dec 10 in Pacific, the app's day.
+      receivedAt: '2026-12-11T03:00:00.000Z',
+    });
+    db.update(inboundEmails).set({ originalSentAt, deletedAt }).where(eq(inboundEmails.id, emailId)).run();
+    const applicationId = seedApplication(db, userId, {
+      id: 'app-applied',
+      status: 'saved',
+      dateApplied,
+    });
+    const approvalId = queueProcessingApproval(db, {
+      userId,
+      inboundEmailId: emailId,
+      approvalType: 'pipeline_update',
+      applicationId,
+      proposedStatus: 'applied',
+      currentStatus: 'saved',
+      confidence: 60,
+      reason: 'pipeline_update_low_confidence',
+    });
+    expect(resolvePendingApproval(db, userId, approvalId, 'approved')?.success).toBe(true);
+    const app = db.select().from(applications).all()[0];
+    expect(app.status).toBe('applied');
+    return app.dateApplied;
+  }
+
+  it('uses the day the email arrived', () => {
+    expect(approveMove(null, null)).toBe('2026-12-10');
+  });
+
+  it('uses the day a forwarded email was first sent', () => {
+    expect(approveMove(null, '2026-12-05T18:00:00.000Z')).toBe('2026-12-05');
+  });
+
+  it('still uses it when the email was deleted before approving', () => {
+    expect(approveMove(null, null, '2026-12-12T18:00:00.000Z')).toBe('2026-12-10');
+  });
+
+  it('never changes a date that is already set', () => {
+    expect(approveMove('2026-11-02', null)).toBe('2026-11-02');
+  });
+});
